@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.0/marked.min.js"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Caliber Coach</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f8fafc; }
+        
+        .message-content {
+            word-wrap: break-word;
+            white-space: pre-wrap;
+            text-align: left; 
+        }
+
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .loading-dots:after { content: '.'; animation: dots 1.5s steps(5, start) infinite; }
+        @keyframes dots { 0%, 20% { content: '.'; } 40% { content: '..'; } 60% { content: '...'; } 80%, 100% { content: ''; } }
+        
+        /* Markdown 样式 */
+        .markdown-body { font-size: 15px; line-height: 1.6; }
+        .markdown-body strong { font-weight: 700; color: inherit; }
+        .markdown-body p { margin: 0 0 0.5rem 0 !important; text-align: left !important; line-height: 1.6; }
+        .markdown-body p:last-child { margin-bottom: 0 !important; }
+        .markdown-body ul, .markdown-body ol { padding-left: 1.25rem !important; margin-bottom: 0.5rem !important; text-align: left !important; }
+        .markdown-body li { list-style-type: disc; }
+        .bg-black .markdown-body strong { color: #ffffff !important; font-weight: bold; }
+        .bg-white .markdown-body strong { color: #000000 !important; font-weight: bold; }
+    </style>
+</head>
+<body class="flex flex-col h-screen overflow-hidden text-slate-800">
+
+    <header class="bg-white px-4 py-3 flex justify-between items-center shadow-sm z-20 relative">
+        <div class="w-10"></div> 
+        <h1 class="font-bold text-lg tracking-wide" data-i18n="title">对话</h1>
+        <button onclick="toggleLang()" id="lang-btn" class="w-10 text-sm font-medium text-slate-500 hover:text-black text-right transition-colors">
+            EN
+        </button>
+    </header>
+
+    <div class="bg-white border-b border-slate-100 py-3 px-4 text-center z-10 shrink-0">
+        <p class="text-[13px] text-slate-500" data-i18n="coachIntro">你好！我是 Caliber 专属教练。请发送你的动作视频，或直接向我提问。</p>
+    </div>
+
+    <div id="video-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm px-4">
+        <div class="bg-white rounded-2xl w-full max-w-sm p-6 shadow-xl flex flex-col">
+            <h3 class="font-bold text-lg mb-2 text-left" data-i18n="uploadTitle">上传视频并分析</h3>
+            <p class="text-xs text-slate-500 mb-4 text-left" data-i18n="uploadDesc">可不填：不填时教练会对画面中全体可见球员做较短点评，并在开头列出各人方位与着装。</p>
+            <textarea id="video-note" rows="3" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm focus:outline-none focus:ring-1 focus:ring-black resize-none mb-6" data-i18n-placeholder="videoPlaceholder" placeholder="选填：说明想重点分析哪位球员，例如「穿蓝色上衣、画面左侧那位」"></textarea>
+            
+            <div class="flex space-x-3">
+                <button onclick="closeVideoModal()" class="flex-1 py-3 rounded-xl bg-slate-100 text-slate-600 font-medium active:bg-slate-200" data-i18n="cancel">取消</button>
+                <button onclick="confirmVideoUpload()" class="flex-1 py-3 rounded-xl bg-black text-white font-medium active:bg-zinc-800" data-i18n="startAnalysis">开始分析</button>
+            </div>
+        </div>
+    </div>
+
+    <main id="chat-box" class="flex-1 overflow-y-auto p-4 space-y-6 pb-32 hide-scrollbar relative"></main>
+
+    <footer class="bg-transparent shrink-0 mb-8 px-4 relative">
+        <div class="bg-white border border-slate-200 rounded-2xl shadow-xl max-w-4xl mx-auto relative">
+            <div id="quote-strip" class="hidden absolute top-0 left-0 w-full -translate-y-full bg-slate-50 border-t border-slate-200 px-4 py-2 flex justify-between items-center text-xs text-slate-500 shadow-sm rounded-t-2xl">
+                <div class="truncate flex-1 mr-4"><span data-i18n="quotePrefix">引用中：</span><span id="quote-text-display"></span></div>
+                <button onclick="clearQuote()" class="text-blue-500 font-medium px-2 py-1 active:opacity-50" data-i18n="cancel">取消</button>
+            </div>
+
+            <div class="p-3 flex items-end space-x-3 max-w-4xl mx-auto">
+                <input type="file" id="video-input" accept="video/*" class="hidden" onchange="handleFileSelect(event)">
+                
+                <button id="video-btn" onclick="document.getElementById('video-input').click()" class="shrink-0 p-2 text-slate-500 hover:text-black transition-colors rounded-xl flex flex-col items-center justify-center h-[42px] w-[42px] bg-slate-100">
+                    <span class="text-[10px] font-medium leading-none" data-i18n="btnVideo">视频</span>
+                </button>
+
+                <button id="stop-btn" onclick="stopAnalysis()" class="hidden shrink-0 p-2 text-red-500 border border-red-500 bg-white hover:bg-red-50 transition-colors rounded-xl flex flex-col items-center justify-center h-[42px] w-[42px]">
+                    <span class="text-[10px] font-medium leading-none" data-i18n="btnStop">停止</span>
+                </button>
+
+                <div class="flex-1 bg-slate-100 rounded-xl relative flex items-center min-h-[42px]">
+                    <input type="text" id="user-input" class="w-full bg-transparent px-4 py-2 focus:outline-none text-sm" data-i18n-placeholder="inputPlaceholder" placeholder="描述你的打法痛点…" onkeypress="if(event.key === 'Enter') handleSend()">
+                </div>
+
+                <button id="send-btn" onclick="handleSend()" class="shrink-0 h-[42px] px-5 rounded-xl bg-blue-600 text-white text-sm font-medium active:bg-blue-700 transition-colors" data-i18n="btnSend">
+                    发送
+                </button>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        // ================= 1. 全局配置与多语言字典 =================
+        const SERVER_URL = 'http://101.43.57.129:3000'; 
+        
+        const i18n = {
+            zh: {
+                title: "对话",
+                coachIntro: "你好！我是 Caliber 专属教练。请发送你的动作视频，或直接向我提问。",
+                uploadTitle: "上传视频并分析",
+                uploadDesc: "可不填：不填时教练会对画面中全体可见球员做较短点评，并在开头列出各人方位与着装。",
+                videoPlaceholder: "选填：说明想重点分析哪位球员，例如「穿蓝色上衣、画面左侧那位」",
+                cancel: "取消",
+                startAnalysis: "开始分析",
+                btnVideo: "视频",
+                btnStop: "停止",
+                inputPlaceholder: "描述你的打法痛点…",
+                btnSend: "发送",
+                processing: "处理中", // 👈 新增：发送按钮的加载状态
+                analyzing: "分析中…",
+                videoAnalyzing: "正在分析视频…",
+                coachNoResponse: "教练暂无回应",
+                networkError: "网络异常，教练未能作答。",
+                uploadFailed: "视频上传或分析失败，请检查网络。",
+                quotePrefix: "引用中：",
+                btnUp: "赞",
+                btnDown: "踩",
+                btnCopy: "复制",
+                btnQuote: "引用"
+            },
+            en: {
+                title: "Chat",
+                coachIntro: "Hi! I'm your exclusive Caliber coach. Send me your action video or ask me a question directly.",
+                uploadTitle: "Upload & Analyze Video",
+                uploadDesc: "Optional: If blank, the coach will briefly comment on all visible players and list their positions at the beginning.",
+                videoPlaceholder: "Optional: Specify which player to focus on, e.g., 'The one in the blue shirt on the left'",
+                cancel: "Cancel",
+                startAnalysis: "Analyze",
+                btnVideo: "Video",
+                btnStop: "Stop",
+                inputPlaceholder: "Describe your pain points...",
+                btnSend: "Send",
+                processing: "Thinking...", // 👈 新增：发送按钮的加载状态
+                analyzing: "Analyzing...",
+                videoAnalyzing: "Analyzing video...",
+                coachNoResponse: "No response from coach.",
+                networkError: "Network error, coach could not reply.",
+                uploadFailed: "Video upload or analysis failed.",
+                quotePrefix: "Quoting: ",
+                btnUp: "Like",
+                btnDown: "Dislike",
+                btnCopy: "Copy",
+                btnQuote: "Quote"
+            }
+        };
+
+        // ================= 2. 全局状态与变量 =================
+        let currentLang = localStorage.getItem('caliber_lang') || 'zh';
+        let COACH_WELCOME_INTRO = i18n[currentLang].coachIntro;
+        
+        const COACH_LOADING_CONTENT = new Set(['分析中…', '正在分析视频…', 'Analyzing...', 'Analyzing video...']);
+        
+        let messages = [];
+        let feedbackMap = JSON.parse(localStorage.getItem('caliber_feedback') || '{}');
+        let isLoading = false;
+        let quoteTarget = null;
+        let selectedVideoFile = null;
+        let currentAbortController = null;
+
+        let userId = localStorage.getItem('caliber_external_user_id');
+        if (!userId) {
+            userId = 'u_' + Date.now() + '_' + Math.floor((1 + Math.random()) * 0x10000).toString(16).substring(1);
+            localStorage.setItem('caliber_external_user_id', userId);
+        }
+
+        const chatBox = document.getElementById('chat-box');
+        const userInput = document.getElementById('user-input');
+        const sendBtn = document.getElementById('send-btn');
+        const videoBtn = document.getElementById('video-btn');
+        const stopBtn = document.getElementById('stop-btn');
+
+        // ================= 3. 多语言切换逻辑 =================
+        function applyLanguage() {
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if (i18n[currentLang][key]) el.innerText = i18n[currentLang][key];
+            });
+
+            document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+                const key = el.getAttribute('data-i18n-placeholder');
+                if (i18n[currentLang][key]) el.placeholder = i18n[currentLang][key];
+            });
+
+            COACH_WELCOME_INTRO = i18n[currentLang].coachIntro;
+            const quoteLabel = document.getElementById('quote-text-display');
+            if (quoteLabel && quoteTarget) {
+                quoteLabel.previousElementSibling.innerText = i18n[currentLang].quotePrefix;
+            }
+
+            document.getElementById('lang-btn').innerText = currentLang === 'zh' ? 'EN' : '中';
+        }
+
+        function toggleLang() {
+            // 1. 记录切换前的语言，方便去历史记录里“抓”旧文本
+            const oldLang = currentLang;
+            
+            // 2. 切换语言状态
+            currentLang = currentLang === 'zh' ? 'en' : 'zh';
+            localStorage.setItem('caliber_lang', currentLang);
+            applyLanguage();
+
+            // 3. 遍历当前的聊天记录，把里面的“系统固定文案”全部无缝替换
+            messages.forEach(msg => {
+                if (msg.content === i18n[oldLang].coachIntro) msg.content = i18n[currentLang].coachIntro;
+                else if (msg.content === i18n[oldLang].analyzing) msg.content = i18n[currentLang].analyzing;
+                else if (msg.content === i18n[oldLang].videoAnalyzing) msg.content = i18n[currentLang].videoAnalyzing;
+                else if (msg.content === i18n[oldLang].coachNoResponse) msg.content = i18n[currentLang].coachNoResponse;
+                else if (msg.content === i18n[oldLang].networkError) msg.content = i18n[currentLang].networkError;
+                else if (msg.content === i18n[oldLang].uploadFailed) msg.content = i18n[currentLang].uploadFailed;
+                
+                // 处理带引用的前缀，比如把 【引用中：】 替换为 【Quoting: 】
+                if (msg.content.includes(`【${i18n[oldLang].quotePrefix}】`)) {
+                    msg.content = msg.content.replace(`【${i18n[oldLang].quotePrefix}】`, `【${i18n[currentLang].quotePrefix}】`);
+                }
+            });
+
+            // 4. 强制刷新一遍聊天框 UI
+            renderAll();
+        }
+
+        // ================= 4. 初始化 =================
+        window.onload = async () => {
+            applyLanguage(); 
+
+            try {
+                const res = await fetch(`${SERVER_URL}/api/coach/memory/thread?external_user_id=${userId}`);
+                const data = await res.json();
+                
+                let nextMsgs = (data.messages || [])
+                    .filter(m => m.content && m.content.trim() !== '' && m.content !== i18n.zh.coachIntro && m.content !== i18n.en.coachIntro)
+                    .map((m, i) => ({ role: m.role === 'user' ? 'user' : 'coach', content: m.content, _id: Date.now() + i }));
+
+                if (data.pendingCoachPrompt && data.pendingCoachPrompt.trim() !== '') {
+                    const already = nextMsgs.some(m => m.role === 'coach' && m.content.includes('请问怎么称呼你'));
+                    if (!already) {
+                        nextMsgs.push({ role: 'coach', content: data.pendingCoachPrompt, _id: Date.now() + 999 });
+                        syncThreadToServer(nextMsgs);
+                    }
+                }
+
+                messages = nextMsgs;
+                renderAll();
+            } catch (e) {
+                console.error('初始化失败', e);
+            }
+        };
+
+        // ================= 5. 渲染逻辑 =================
+        function renderAll() {
+            chatBox.innerHTML = '';
+            messages.forEach(msg => {
+                const isUser = msg.role === 'user';
+                const isActionable = !isUser && !COACH_LOADING_CONTENT.has(msg.content);
+                const feedback = feedbackMap[msg._id];
+
+                const html = `
+                    <div class="flex flex-col ${isUser ? 'items-end' : 'items-start'} w-full mb-4">
+                        <div class="max-w-[85%] flex flex-col items-start"> 
+                            <div class="px-4 py-3 shadow-sm text-[15px] leading-relaxed text-left break-words ${
+                                isUser 
+                                ? 'bg-black text-white rounded-2xl rounded-tr-sm' 
+                                : 'bg-white text-slate-800 rounded-2xl rounded-tl-sm border border-slate-100'
+                            }">
+                                <div class="markdown-body ${!isUser && !isActionable ? 'loading-dots' : ''}">
+                                    ${(() => {
+                                        if (!isActionable) return msg.content; 
+                                        try {
+                                            return typeof marked !== 'undefined' ? marked.parse(msg.content) : msg.content;
+                                        } catch (e) {
+                                            console.error("Markdown 解析失败:", e);
+                                            return msg.content;
+                                        }
+                                    })()}
+                                </div>
+                            </div>
+                            
+                            ${isActionable ? `
+                            <div class="flex items-center space-x-4 mt-2 px-1">
+                                <button onclick="handleFeedback(${msg._id}, 'up')" class="text-xs font-medium transition-colors ${feedback === 'up' ? 'text-green-600' : 'text-slate-400 hover:text-green-600'}">👍 ${i18n[currentLang].btnUp}</button>
+                                <button onclick="handleFeedback(${msg._id}, 'down')" class="text-xs font-medium transition-colors ${feedback === 'down' ? 'text-red-600' : 'text-slate-400 hover:text-red-600'}">👎 ${i18n[currentLang].btnDown}</button>
+                                <button onclick="copyMessage(${msg._id})" class="text-[11px] text-slate-400 hover:text-black transition-colors">📋 ${i18n[currentLang].btnCopy}</button>
+                                <button onclick="setQuote(${msg._id})" class="text-[11px] ${quoteTarget && quoteTarget.id === msg._id ? 'text-blue-600 font-bold' : 'text-slate-400 hover:text-black'} transition-colors">💬 ${i18n[currentLang].btnQuote}</button>
+                            </div>
+                            ` : ''}
+                        </div>
+                    </div>
+                `;
+                chatBox.insertAdjacentHTML('beforeend', html);
+            });
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        // ================= 6. 交互逻辑 =================
+        async function handleFeedback(id, rating) {
+            const msg = messages.find(m => m._id === id);
+            if (!msg || feedbackMap[id] === rating) return;
+            feedbackMap[id] = rating;
+            localStorage.setItem('caliber_feedback', JSON.stringify(feedbackMap));
+            renderAll();
+            try {
+                await fetch(`${SERVER_URL}/api/coach/feedback`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ external_user_id: userId, message_id: String(id), rating, message_content: msg.content, client_ts: Date.now() })
+                });
+            } catch (e) { console.error('反馈同步失败'); }
+        }
+
+        function copyMessage(id) {
+            const msg = messages.find(m => m._id === id);
+            if (!msg) return;
+            const textToCopy = msg.content;
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(textToCopy).then(() => alert('已复制到剪贴板'));
+            } else {
+                let textArea = document.createElement("textarea");
+                textArea.value = textToCopy;
+                textArea.style.position = "fixed"; textArea.style.left = "-999999px"; textArea.style.top = "-999999px";
+                document.body.appendChild(textArea); textArea.focus(); textArea.select();
+                try { document.execCommand('copy'); alert('已复制到剪贴板'); } catch (err) { alert('复制失败，请手动长按复制'); }
+                textArea.remove();
+            }
+        }
+
+        function setQuote(id) {
+            const msg = messages.find(m => m._id === id);
+            if (!msg) return;
+            quoteTarget = { id: msg._id, content: msg.content };
+            document.getElementById('quote-strip').classList.remove('hidden');
+            let displayContent = msg.content.replace(/\n/g, ' ');
+            document.getElementById('quote-text-display').innerText = displayContent.length > 20 ? displayContent.slice(0, 20) + '...' : displayContent;
+            document.getElementById('quote-text-display').previousElementSibling.innerText = i18n[currentLang].quotePrefix;
+            userInput.focus();
+            renderAll();
+        }
+
+        function clearQuote() {
+            quoteTarget = null;
+            document.getElementById('quote-strip').classList.add('hidden');
+            renderAll();
+        }
+
+        function toggleLoading(state) {
+            isLoading = state;
+            userInput.disabled = state;
+            // 👈 修复：这里原来写死了 '处理中'，现在改成了调用字典
+            sendBtn.innerText = state ? i18n[currentLang].processing : i18n[currentLang].btnSend;
+            sendBtn.className = `shrink-0 h-[42px] px-5 rounded-xl text-white text-sm font-medium transition-colors ${state ? 'bg-slate-300' : 'bg-blue-600 active:bg-blue-700'}`;
+            videoBtn.style.opacity = state ? '0.5' : '1';
+        }
+
+        function stopAnalysis() {
+            if (currentAbortController) currentAbortController.abort();
+        }
+
+        // ================= 7. 聊天发送逻辑 =================
+        async function handleSend() {
+            if (isLoading) return;
+            let rawInput = userInput.value.trim();
+            if (!rawInput) return;
+
+            let finalInput = quoteTarget ? `【${i18n[currentLang].quotePrefix}】\n${quoteTarget.content}\n\n${rawInput}` : rawInput;
+            
+            userInput.value = '';
+            clearQuote();
+            
+            const newMessages = [...messages, { role: 'user', content: finalInput, _id: Date.now() }];
+            messages = [...newMessages, { role: 'coach', content: i18n[currentLang].analyzing, _id: Date.now() + 1 }];
+            renderAll();
+            
+            toggleLoading(true);
+            currentAbortController = new AbortController();
+            stopBtn.classList.remove('hidden');
+
+            try {
+                const res = await fetch(`${SERVER_URL}/api/coach`, {
+                    method: 'POST',
+                    signal: currentAbortController.signal, 
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        input: finalInput, 
+                        history: [{role: 'coach', content: COACH_WELCOME_INTRO}, ...newMessages.map(m => ({role: m.role, content: m.content}))], 
+                        external_user_id: userId,
+                        language: currentLang 
+                    })
+                });
+                const data = await res.json();
+                
+                messages.pop(); 
+                messages.push({ role: 'coach', content: data.reply || i18n[currentLang].coachNoResponse, _id: Date.now() });
+                syncThreadToServer(messages);
+            } catch (e) {
+                messages.pop();
+                if (e.name === 'AbortError') {
+                    messages.push({ role: 'coach', content: currentLang === 'zh' ? '🛑 分析已取消。' : '🛑 Analysis cancelled.', _id: Date.now() });
+                } else {
+                    messages.push({ role: 'coach', content: i18n[currentLang].networkError, _id: Date.now() });
+                }
+            } finally {
+                currentAbortController = null;
+                stopBtn.classList.add('hidden');
+                renderAll();
+                toggleLoading(false);
+            }
+        }
+
+        // ================= 8. 视频上传逻辑 =================
+        function handleFileSelect(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            if (file.size > 50 * 1024 * 1024) {
+                alert(currentLang === 'zh' ? '视频需小于 50MB' : 'Video must be under 50MB');
+                return;
+            }
+            selectedVideoFile = file;
+            document.getElementById('video-note').value = '';
+            document.getElementById('video-modal').classList.remove('hidden');
+        }
+
+        function closeVideoModal() {
+            selectedVideoFile = null;
+            document.getElementById('video-input').value = '';
+            document.getElementById('video-modal').classList.add('hidden');
+        }
+
+        async function confirmVideoUpload() {
+            if (isLoading || !selectedVideoFile) return;
+            const note = document.getElementById('video-note').value.trim();
+            const file = selectedVideoFile;
+            closeVideoModal();
+
+            let bubbleText = note 
+                ? (currentLang === 'zh' ? `已上传动作视频，针对：${note}。正在请教练分析…` : `Uploaded video, focusing on: ${note}. Analyzing...`) 
+                : (currentLang === 'zh' ? `已上传动作视频，未指定重点球员。正在请教练分析…` : `Uploaded video. Analyzing all players...`);
+            
+            let formDataInput = note;
+            if (quoteTarget) {
+                formDataInput = `【${i18n[currentLang].quotePrefix}】\n${quoteTarget.content}\n\n${note || ''}`;
+                bubbleText = `（引用上文）` + bubbleText;
+            }
+
+            const newMessages = [...messages, { role: 'user', content: bubbleText, _id: Date.now() }];
+            const historyForUpload = [{role: 'coach', content: COACH_WELCOME_INTRO}, ...newMessages.map(m => ({role: m.role, content: m.content}))];
+            
+            messages = [...newMessages, { role: 'coach', content: i18n[currentLang].videoAnalyzing, _id: Date.now() + 1 }];
+            clearQuote();
+            renderAll();
+            
+            toggleLoading(true);
+            currentAbortController = new AbortController();
+            stopBtn.classList.remove('hidden');
+
+            const formData = new FormData();
+            formData.append('video', file);
+            formData.append('history', JSON.stringify(historyForUpload));
+            formData.append('external_user_id', userId);
+            formData.append('language', currentLang);
+            if (formDataInput) formData.append('input', formDataInput);
+
+            try {
+                const res = await fetch(`${SERVER_URL}/api/coach/video`, { 
+                    method: 'POST', 
+                    signal: currentAbortController.signal,
+                    body: formData 
+                });
+                const text = await res.text();
+                let reply = 'Error';
+                try {
+                    const j = JSON.parse(text);
+                    reply = j.reply || j.message || j.error || i18n[currentLang].coachNoResponse;
+                } catch { reply = text; }
+
+                messages.pop();
+                messages.push({ role: 'coach', content: reply, _id: Date.now() });
+                syncThreadToServer(messages);
+            } catch (e) {
+                messages.pop();
+                if (e.name === 'AbortError') {
+                    messages.push({ role: 'coach', content: currentLang === 'zh' ? '🛑 视频分析已取消。' : '🛑 Video analysis cancelled.', _id: Date.now() });
+                } else {
+                    messages.push({ role: 'coach', content: i18n[currentLang].uploadFailed, _id: Date.now() });
+                }
+            } finally {
+                currentAbortController = null;
+                stopBtn.classList.add('hidden');
+                renderAll();
+                toggleLoading(false);
+            }
+        }
+
+        function syncThreadToServer(msgs) {
+            const payload = [{role: 'coach', content: COACH_WELCOME_INTRO}, ...msgs.map(m => ({role: m.role, content: m.content}))];
+            fetch(`${SERVER_URL}/api/coach/memory/thread`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ external_user_id: userId, messages: payload })
+            });
+        }
+    </script>
+</body>
+</html>
