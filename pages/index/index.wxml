@@ -1,0 +1,255 @@
+<wxs module="loc">
+function pick(obj, lang, key) {
+  if (!obj || !obj[lang]) return '';
+  var L = obj[lang];
+  return L[key] || '';
+}
+module.exports.pick = pick;
+</wxs>
+
+<view class="page-root">
+  <!-- 登录层 z: 70 -->
+  <view wx:if="{{!userId}}" class="modal-mask modal-mask--login">
+    <view class="modal-card modal-card--login" catchtap="noop">
+      <view class="modal-header-row">
+        <text class="modal-title">{{i18n[currentLang].loginTitle}}</text>
+        <view class="lang-chip" bindtap="onToggleLang" hover-class="lang-chip--hover">
+          <text class="lang-chip-text">{{i18n[currentLang].langSwitchButton}}</text>
+        </view>
+      </view>
+      <text class="modal-hint">{{i18n[currentLang].loginHint}}</text>
+      <view class="tab-switch">
+        <view
+          class="tab-switch-item {{loginTabMode === 'login' ? 'tab-switch-item--active' : ''}}"
+          bindtap="onLoginTab"
+          data-mode="login"
+          hover-class="tab-switch-item--hover"
+        >
+          <text>{{i18n[currentLang].tabLogin}}</text>
+        </view>
+        <view
+          class="tab-switch-item {{loginTabMode === 'register' ? 'tab-switch-item--active' : ''}}"
+          bindtap="onLoginTab"
+          data-mode="register"
+          hover-class="tab-switch-item--hover"
+        >
+          <text>{{i18n[currentLang].tabRegister}}</text>
+        </view>
+      </view>
+      <text class="field-label">{{i18n[currentLang].loginUserLabel}}</text>
+      <input
+        class="field-input"
+        type="text"
+        maxlength="48"
+        value="{{loginUsername}}"
+        placeholder="{{i18n[currentLang].loginUserPlaceholder}}"
+        placeholder-class="field-input-placeholder"
+        bindinput="onLoginUsernameInput"
+        confirm-type="done"
+        bindconfirm="onLoginSubmit"
+      />
+      <text wx:if="{{loginTabMode === 'login'}}" class="tab-hint">{{i18n[currentLang].loginTabHintLogin}}</text>
+      <text wx:else class="tab-hint">{{i18n[currentLang].loginTabHintRegister}}</text>
+      <button
+        class="btn-primary"
+        loading="{{loginSubmitting}}"
+        disabled="{{loginSubmitting}}"
+        bindtap="onLoginSubmit"
+        hover-class="btn-primary--hover"
+      >
+        <text wx:if="{{!loginSubmitting}}">{{loginTabMode === 'register' ? i18n[currentLang].btnCreate : i18n[currentLang].btnEnter}}</text>
+        <text wx:else>{{i18n[currentLang].loginLoading}}</text>
+      </button>
+    </view>
+  </view>
+
+  <!-- 主界面 -->
+  <view wx:if="{{userId}}" class="app-shell">
+    <view
+      class="header-bar"
+      style="padding-top: {{headerPadTopPx}}px; padding-right: {{headerPadRightPx}}px; min-height: {{headerBarMinHeightPx}}px;"
+    >
+      <view class="header-left">
+        <image class="logo-mark" src="/Caliber_Logo.png" mode="aspectFit" />
+        <view class="header-titles">
+          <text class="header-title">{{i18n[currentLang].title}}</text>
+          <text wx:if="{{displayUserNameShort}}" class="header-sub">{{displayUserNameShort}}</text>
+        </view>
+      </view>
+      <view
+        class="header-actions"
+        style="margin-top: {{headerActionsMarginTopPx}}px; min-height: {{headerActionsHeightPx}}px;"
+      >
+        <view class="header-link" bindtap="onSwitchUser" hover-class="header-link--hover">
+          <text>{{i18n[currentLang].btnSwitchUser}}</text>
+        </view>
+        <view
+          wx:if="{{!needsCoachTypeSelection}}"
+          class="header-link"
+          bindtap="onOpenPersona"
+          hover-class="header-link--hover"
+        >
+          <text>{{i18n[currentLang].personaBtn}}</text>
+        </view>
+        <view class="lang-chip lang-chip--compact" bindtap="onToggleLang" hover-class="lang-chip--hover">
+          <text class="lang-chip-text">{{i18n[currentLang].langSwitchButton}}</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="coach-intro-bar">
+      <text class="coach-intro-text">{{i18n[currentLang].coachIntro}}</text>
+    </view>
+
+    <scroll-view
+      class="chat-scroll"
+      scroll-y="{{true}}"
+      enable-flex="{{true}}"
+      scroll-with-animation="{{true}}"
+      scroll-into-view="{{scrollIntoView}}"
+    >
+      <view class="chat-inner">
+        <block wx:for="{{messages}}" wx:key="_id">
+          <view id="msg-{{item._id}}" class="msg-row {{item.role === 'user' ? 'msg-row--user' : 'msg-row--coach'}}">
+            <view class="msg-bubble {{item.role === 'user' ? 'msg-bubble--user' : 'msg-bubble--coach'}}">
+              <mp-html 
+                class="msg-mp-html" 
+                content="{{item.content}}" 
+                markdown="{{true}}" 
+                selectable="{{true}}"
+                copy-link="{{false}}"
+              />
+            </view>
+            <view wx:if="{{item.role === 'coach' && item.actionable}}" class="msg-actions">
+              <view class="msg-action" bindtap="onFeedback" data-id="{{item._id}}" data-rating="up" hover-class="msg-action--hover">
+                <text class="msg-action-text {{feedbackMap[item._id] === 'up' ? 'msg-action-text--on' : ''}}">👍 {{i18n[currentLang].btnUp}}</text>
+              </view>
+              <view class="msg-action" bindtap="onFeedback" data-id="{{item._id}}" data-rating="down" hover-class="msg-action--hover">
+                <text class="msg-action-text {{feedbackMap[item._id] === 'down' ? 'msg-action-text--on' : ''}}">👎 {{i18n[currentLang].btnDown}}</text>
+              </view>
+              <view class="msg-action" bindtap="onCopyMessage" data-id="{{item._id}}" hover-class="msg-action--hover">
+                <text class="msg-action-text">📋 {{i18n[currentLang].btnCopy}}</text>
+              </view>
+              <view class="msg-action" bindtap="onSetQuote" data-id="{{item._id}}" hover-class="msg-action--hover">
+                <text class="msg-action-text {{quoteTarget && quoteTarget._id === item._id ? 'msg-action-text--on' : ''}}">💬 {{i18n[currentLang].btnQuote}}</text>
+              </view>
+            </view>
+          </view>
+        </block>
+      </view>
+    </scroll-view>
+
+    <view class="composer-wrap">
+      <view class="composer-card">
+        <view wx:if="{{quoteTarget}}" class="quote-strip">
+          <view class="quote-strip-text">
+            <text>{{i18n[currentLang].quotePrefix}}</text>
+            <text class="quote-strip-preview">{{quoteTarget.text}}</text>
+          </view>
+          <view class="quote-strip-cancel" bindtap="onClearQuote" hover-class="quote-strip-cancel--hover">
+            <text>{{i18n[currentLang].cancel}}</text>
+          </view>
+        </view>
+        <view class="composer-row">
+          <view wx:if="{{!isLoading}}" class="icon-btn icon-btn--projector" bindtap="handleFileSelect" hover-class="icon-btn--hover" />
+          <view wx:if="{{isLoading}}" class="icon-btn icon-btn--stop" bindtap="onStopAnalysis" hover-class="icon-btn--hover" />
+          <view class="composer-input-wrap">
+            <input
+              class="composer-input"
+              value="{{chatInput}}"
+              placeholder="{{i18n[currentLang].inputPlaceholder}}"
+              disabled="{{isLoading || needsCoachTypeSelection}}"
+              bindinput="onChatInput"
+              confirm-type="send"
+              bindconfirm="onSend"
+            />
+          </view>
+          <view class="icon-btn icon-btn--send" bindtap="onSend" hover-class="icon-btn--hover" />
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 教练风格 z: 65 -->
+  <view wx:if="{{userId && needsCoachTypeSelection}}" class="modal-mask modal-mask--dim">
+    <view class="modal-card modal-card--coach" catchtap="noop">
+      <text class="modal-card-title">{{i18n[currentLang].coachTypeTitle}}</text>
+      <text class="modal-card-sub">{{i18n[currentLang].coachTypeSubtitle}}</text>
+      <view class="coach-type-list">
+        <view
+          wx:for="{{coachTypes}}"
+          wx:key="id"
+          class="coach-type-item"
+          bindtap="onCoachType"
+          data-server-zh="{{item.serverZh}}"
+          hover-class="coach-type-item--hover"
+        >
+          <text class="coach-type-label">{{loc.pick(i18n, currentLang, item.labelKey)}}</text>
+          <text class="coach-type-desc">{{loc.pick(i18n, currentLang, item.descKey)}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- Persona z: 63 -->
+  <view wx:if="{{showPersonaModal}}" class="modal-mask modal-mask--persona">
+    <view class="modal-card modal-card--persona" catchtap="noop">
+      <view class="persona-head">
+        <text class="persona-head-title">{{i18n[currentLang].personaModalTitle}}</text>
+        <view class="persona-close" bindtap="onClosePersona" hover-class="persona-close--hover">
+          <text>×</text>
+        </view>
+      </view>
+      <scroll-view class="persona-body" scroll-y="true">
+        <view class="persona-block">
+          <text class="persona-block-label">{{i18n[currentLang].personaSoulHeading}}</text>
+          <view wx:if="{{!personaSoulHtml}}" class="persona-md-box persona-md-box--empty">
+            <text class="persona-empty">{{i18n[currentLang].personaEmpty}}</text>
+          </view>
+          <view wx:else class="persona-md-box markdown-body">
+            <mp-html content="{{personaSoulHtml}}" />
+          </view>
+        </view>
+        <view class="persona-block">
+          <text class="persona-block-label">{{i18n[currentLang].personaMemHeading}}</text>
+          <view wx:if="{{!personaMemHtml}}" class="persona-md-box persona-md-box--empty">
+            <text class="persona-empty">{{i18n[currentLang].personaEmpty}}</text>
+          </view>
+          <view wx:else class="persona-md-box markdown-body">
+            <mp-html content="{{personaMemHtml}}" />
+          </view>
+        </view>
+      </scroll-view>
+      <view class="persona-foot">
+        <button class="btn-secondary-full" bindtap="onClosePersona" hover-class="btn-secondary-full--hover">
+          <text>{{i18n[currentLang].personaClose}}</text>
+        </button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 视频备注弹窗：选片成功后 showVideoModal=true，与 reference #video-modal 一致 -->
+  <view wx:if="{{showVideoModal}}" class="modal-mask modal-mask--video">
+    <view class="modal-card modal-card--video" catchtap="noop">
+      <text class="modal-card-title modal-card-title--left">{{i18n[currentLang].uploadTitle}}</text>
+      <text class="modal-video-desc">{{i18n[currentLang].uploadDesc}}</text>
+      <textarea
+        id="video-note"
+        class="video-note"
+        value="{{videoNote}}"
+        placeholder="{{i18n[currentLang].videoPlaceholder}}"
+        maxlength="2000"
+        bindinput="onVideoNoteInput"
+        auto-height
+      />
+      <view class="video-actions">
+        <button class="btn-secondary-half" bindtap="closeVideoModal" hover-class="btn-secondary-half--hover">
+          <text>{{i18n[currentLang].cancel}}</text>
+        </button>
+        <button class="btn-primary-half" bindtap="confirmVideoUpload" hover-class="btn-primary-half--hover">
+          <text>{{i18n[currentLang].startAnalysis}}</text>
+        </button>
+      </view>
+    </view>
+  </view>
+</view>

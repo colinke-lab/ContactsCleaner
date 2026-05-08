@@ -1,0 +1,999 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.0/marked.min.js"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Caliber Coach</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --doubao-bg: #f5f5f7;
+            --primary-blue: #2f54eb;
+            --user-bubble: #1a1a1a;
+        }
+
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; 
+            background-color: var(--doubao-bg); 
+        }
+        
+        .message-content {
+            word-wrap: break-word;
+            white-space: pre-wrap;
+            text-align: left; 
+        }
+
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .loading-dots:after { content: '.'; animation: dots 1.5s steps(5, start) infinite; }
+        @keyframes dots { 0%, 20% { content: '.'; } 40% { content: '..'; } 60% { content: '...'; } 80%, 100% { content: ''; } }
+        
+        /* 豆包风格 Markdown 样式 */
+        .markdown-body { font-size: 15px; line-height: 1.6; }
+        .markdown-body strong { font-weight: 700; color: inherit; }
+        .markdown-body p { margin: 0 0 0.5rem 0 !important; text-align: left !important; line-height: 1.6; }
+        .markdown-body p:last-child { margin-bottom: 0 !important; }
+        .markdown-body ul, .markdown-body ol { padding-left: 1.25rem !important; margin-bottom: 0.5rem !important; text-align: left !important; }
+        .markdown-body li { list-style-type: disc; }
+        .bg-zinc-900 .markdown-body strong { color: #ffffff !important; font-weight: bold; }
+        .bg-white .markdown-body strong { color: #000000 !important; font-weight: bold; }
+
+        /* Q版放映机图标样式 */
+        .projector-icon {
+            width: 22px;
+            height: 22px;
+            stroke: currentColor;
+            stroke-width: 1.8;
+            fill: none;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        /* 气泡样式微调 */
+        .bubble-coach {
+            background-color: #ffffff;
+            border: 1px solid rgba(0,0,0,0.05);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+        }
+        .bubble-user {
+            background-color: var(--user-bubble);
+            color: #ffffff;
+        }
+
+        /* 触摸优化 */
+        .feedback-btn {
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+            transition: transform 0.1s ease;
+        }
+        .feedback-btn:active {
+            transform: scale(0.9);
+        }
+    </style>
+</head>
+<body class="min-h-screen overflow-hidden text-slate-800 bg-[#f5f5f7]">
+
+    <div id="login-modal" class="fixed inset-0 z-[70] flex items-center justify-center bg-[#f5f5f7] px-4">
+        <div class="bg-white rounded-3xl w-full max-w-md p-6 shadow-xl border border-slate-100 text-left">
+            <div class="flex justify-between items-start gap-3 mb-1">
+                <h2 class="font-bold text-xl text-slate-900 flex-1 min-w-0" data-i18n="loginTitle">模拟登录</h2>
+                <button type="button" id="lang-btn-login" onclick="toggleLang()" class="shrink-0 text-sm font-semibold text-blue-600 hover:bg-blue-50 px-3 py-1.5 rounded-full border border-slate-200">EN</button>
+            </div>
+            <p class="text-xs text-slate-500 mb-4 leading-relaxed" data-i18n="loginHint">无密码：输入相同用户名即可加载该账号的对话与 soul / memory。首次使用请先「创建用户名」，随后选择教练风格。</p>
+            <div class="flex rounded-xl bg-slate-100 p-1 mb-4">
+                <button type="button" id="tab-login" onclick="setLoginTab('login')" class="flex-1 py-2.5 rounded-lg text-sm font-bold transition-all bg-white shadow text-slate-900" data-i18n="tabLogin">已有用户名</button>
+                <button type="button" id="tab-register" onclick="setLoginTab('register')" class="flex-1 py-2.5 rounded-lg text-sm font-bold transition-all text-slate-500" data-i18n="tabRegister">首次创建</button>
+            </div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1.5" for="login-username-input" data-i18n="loginUserLabel">用户名</label>
+            <input type="text" id="login-username-input" maxlength="48" autocomplete="username"
+                class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-[15px] focus:outline-none focus:ring-2 focus:ring-blue-100 mb-2"
+                data-i18n-placeholder="loginUserPlaceholder" placeholder="例如：张三 或 player01"
+                onkeydown="if(event.key==='Enter'){ event.preventDefault(); submitLoginForm(); }">
+            <p id="login-tab-hint" class="text-[11px] text-slate-400 mb-4 leading-relaxed">输入你之前用过的用户名，点「进入」。</p>
+            <button type="button" id="login-primary-btn" class="w-full py-3.5 rounded-2xl bg-blue-600 text-white font-bold text-[15px] active:scale-[0.99] transition-transform disabled:opacity-60 disabled:pointer-events-none">
+                <span class="login-primary-label" data-i18n="btnEnter">进入</span>
+            </button>
+        </div>
+    </div>
+
+    <div id="app-shell" class="hidden flex flex-col h-screen overflow-hidden">
+
+    <header class="bg-white/80 backdrop-blur-md px-5 py-3 flex justify-between items-center border-b border-slate-100 z-20 relative">
+        <div class="flex items-center gap-2 min-w-0">
+            <div class="shrink-0">
+                <img src="Caliber_Logo.png" alt="Caliber Coach logo" class="h-12 w-12 object-contain" />
+            </div>
+            <div class="min-w-0 flex flex-col">
+                <h1 class="font-bold text-[17px] tracking-tight text-slate-900 truncate" data-i18n="title">对话</h1>
+                <span id="header-user-display" class="text-[11px] text-slate-400 truncate max-w-[10rem] sm:max-w-[14rem]"></span>
+            </div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="switchUser()" class="text-xs font-semibold text-slate-500 hover:bg-slate-100 px-2 py-1 rounded-full transition-all" data-i18n="btnSwitchUser">换用户</button>
+            <button type="button" onclick="openPersonaModal()" id="persona-btn" class="hidden text-sm font-semibold text-slate-600 hover:bg-slate-100 px-3 py-1 rounded-full transition-all" data-i18n="personaBtn">设定</button>
+            <button onclick="toggleLang()" id="lang-btn" class="text-sm font-semibold text-blue-600 hover:bg-blue-50 px-3 py-1 rounded-full transition-all">
+                EN
+            </button>
+        </div>
+    </header>
+
+    <div class="bg-white border-b border-slate-100 py-3 px-5 text-center z-10 shrink-0">
+        <p class="text-[13px] text-slate-500 leading-snug" data-i18n="coachIntro">你好！我是 Caliber 专属教练。请发送你的动作视频，或直接向我提问。</p>
+    </div>
+
+    <main id="chat-box" class="flex-1 overflow-y-auto p-4 space-y-6 pb-32 hide-scrollbar relative"></main>
+
+    <footer class="bg-transparent shrink-0 mb-6 px-4 relative">
+        <div class="bg-white border border-slate-100 rounded-[28px] shadow-2xl shadow-blue-900/5 max-w-4xl mx-auto relative">
+            <div id="quote-strip" class="hidden absolute top-0 left-6 right-6 -translate-y-full bg-white/90 backdrop-blur-md border border-slate-100 border-b-0 px-4 py-2 flex justify-between items-center text-xs text-slate-400 shadow-sm rounded-t-xl">
+                <div class="truncate flex-1 mr-4"><span data-i18n="quotePrefix">引用中：</span><span id="quote-text-display"></span></div>
+                <button onclick="clearQuote()" class="text-blue-600 font-bold px-2 py-1" data-i18n="cancel">取消</button>
+            </div>
+
+            <div class="p-2 flex items-center space-x-2">
+                <input type="file" id="video-input" accept="video/*" class="hidden" onchange="handleFileSelect(event)">
+                
+                <button id="video-btn" onclick="document.getElementById('video-input').click()" class="shrink-0 w-11 h-11 flex items-center justify-center text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-all rounded-full">
+                    <svg class="projector-icon" viewBox="0 0 24 24">
+                        <circle cx="7" cy="7" r="3.5" />
+                        <circle cx="16" cy="6" r="2.5" />
+                        <rect x="3" y="11" width="14" height="9" rx="3" />
+                        <circle cx="10" cy="15.5" r="1.5" />
+                        <path d="M17 13l4-2.5v7l-4-2.5" />
+                        <path d="M7 20l-1 2m7-2l1 2" />
+                    </svg>
+                </button>
+
+                <button id="stop-btn" onclick="stopAnalysis()" class="hidden shrink-0 w-11 h-11 flex items-center justify-center text-red-500 bg-red-50 rounded-full">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+
+                <div class="flex-1 bg-slate-50 rounded-full flex items-center h-11">
+                    <input type="text" id="user-input" class="w-full bg-transparent px-5 py-2 focus:outline-none text-[15px]" data-i18n-placeholder="inputPlaceholder" placeholder="描述你的打法痛点…" onkeypress="if(event.key === 'Enter') handleSend()">
+                </div>
+
+                <button id="send-btn" onclick="handleSend()" class="shrink-0 w-11 h-11 flex items-center justify-center rounded-full bg-blue-600 text-white shadow-lg active:scale-90 transition-all">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 10l7-7m0 0l7 7m-7-7v18"/></svg>
+                </button>
+            </div>
+        </div>
+    </footer>
+
+    </div>
+
+    <!-- fixed 弹窗须放在 app-shell 外：父级 overflow-hidden 会裁剪内部 position:fixed -->
+    <div id="coach-type-modal" class="hidden fixed inset-0 z-[65] flex items-center justify-center bg-black/50 backdrop-blur-sm px-4">
+        <div class="bg-white rounded-3xl w-full max-w-sm p-6 shadow-2xl text-left">
+            <h3 class="font-bold text-lg mb-1 text-slate-900" data-i18n="coachTypeTitle">选择教练风格</h3>
+            <p class="text-xs text-slate-500 mb-5 leading-relaxed" data-i18n="coachTypeSubtitle">首次使用请选择。之后可在对话里说希望如何沟通，系统会更新教练设定。</p>
+            <div class="flex flex-col gap-3">
+                <button type="button" onclick="submitCoachType('专业型')" class="text-left py-3 px-4 rounded-2xl border border-slate-200 hover:border-blue-400 hover:bg-blue-50/50 transition-all active:scale-[0.99]">
+                    <span class="font-bold text-slate-900" data-i18n="coachProfLabel">专业型</span>
+                    <span class="block text-xs text-slate-500 mt-0.5" data-i18n="coachProfDesc">直接、结构化、偏硬核技术</span>
+                </button>
+                <button type="button" onclick="submitCoachType('幽默型')" class="text-left py-3 px-4 rounded-2xl border border-slate-200 hover:border-blue-400 hover:bg-blue-50/50 transition-all active:scale-[0.99]">
+                    <span class="font-bold text-slate-900" data-i18n="coachHumLabel">幽默型</span>
+                    <span class="block text-xs text-slate-500 mt-0.5" data-i18n="coachHumDesc">轻松有趣，技术仍要讲清楚</span>
+                </button>
+                <button type="button" onclick="submitCoachType('亲和型')" class="text-left py-3 px-4 rounded-2xl border border-slate-200 hover:border-blue-400 hover:bg-blue-50/50 transition-all active:scale-[0.99]">
+                    <span class="font-bold text-slate-900" data-i18n="coachWarmLabel">亲和型</span>
+                    <span class="block text-xs text-slate-500 mt-0.5" data-i18n="coachWarmDesc">耐心鼓励，小步拆解</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="persona-modal" class="hidden fixed inset-0 z-[63] flex items-center justify-center bg-black/40 backdrop-blur-sm px-3">
+        <div class="bg-white rounded-3xl w-full max-w-lg max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="p-4 border-b border-slate-100 flex justify-between items-center shrink-0">
+                <h3 class="font-bold text-base text-slate-900" data-i18n="personaModalTitle">教练设定与记忆</h3>
+                <button type="button" onclick="closePersonaModal()" class="text-slate-400 hover:text-slate-700 text-xl leading-none px-2" aria-label="Close">×</button>
+            </div>
+            <div class="flex-1 overflow-y-auto p-4 space-y-4 text-left text-sm">
+                <div>
+                    <div class="text-xs font-bold text-slate-400 uppercase tracking-wide mb-2" data-i18n="personaSoulHeading">soul.md（人格与沟通）</div>
+                    <div id="persona-soul-html" class="markdown-body text-slate-800 border border-slate-100 rounded-2xl p-3 bg-slate-50/80 min-h-[4rem]"></div>
+                </div>
+                <div>
+                    <div class="text-xs font-bold text-slate-400 uppercase tracking-wide mb-2" data-i18n="personaMemHeading">memory.md（长期记忆）</div>
+                    <div id="persona-mem-html" class="markdown-body text-slate-800 border border-slate-100 rounded-2xl p-3 bg-slate-50/80 min-h-[4rem]"></div>
+                </div>
+            </div>
+            <div class="p-3 border-t border-slate-100 shrink-0">
+                <button type="button" onclick="closePersonaModal()" class="w-full py-3 rounded-2xl bg-slate-100 text-slate-700 font-bold" data-i18n="personaClose">关闭</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="video-modal" class="hidden fixed inset-0 z-[62] flex items-center justify-center bg-black/40 backdrop-blur-sm px-4">
+        <div class="bg-white rounded-3xl w-full max-w-sm p-6 shadow-2xl flex flex-col scale-in">
+            <h3 class="font-bold text-lg mb-2 text-left" data-i18n="uploadTitle">上传视频并分析</h3>
+            <p class="text-xs text-slate-400 mb-4 text-left leading-relaxed" data-i18n="uploadDesc">可不填：不填时教练会对画面中全体可见球员做较短点评。</p>
+            <textarea id="video-note" rows="3" class="w-full bg-slate-50 border border-slate-100 rounded-2xl p-4 text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 resize-none mb-6" data-i18n-placeholder="videoPlaceholder" placeholder="选填：说明想重点分析哪位球员"></textarea>
+            <div class="flex space-x-3">
+                <button onclick="closeVideoModal()" class="flex-1 py-3 rounded-2xl bg-slate-100 text-slate-600 font-bold active:scale-95 transition-transform" data-i18n="cancel">取消</button>
+                <button onclick="confirmVideoUpload()" class="flex-1 py-3 rounded-2xl bg-blue-600 text-white font-bold active:scale-95 transition-transform" data-i18n="startAnalysis">开始分析</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * API 根地址。可在本页「之前」另加一行脚本：window.CALIBER_API_BASE = 'https://你的域名'（不要带尾斜杠）以覆盖默认。
+         * 默认：当前页为 https，或端口为 8081 时 → 与页面同源（由 nginx 将路径 /api 反代到 Node:3000）；
+         * 其它情况 → 当前主机 :3000（本地调试等）。
+         * 注意：本文件内注释不能出现「尖括号 + 斜杠 + script + 尖括号」连写，否则浏览器会提前结束脚本解析。
+         */
+        function resolveCaliberApiBase() {
+            if (typeof window.CALIBER_API_BASE === 'string' && window.CALIBER_API_BASE.trim()) {
+                return window.CALIBER_API_BASE.trim().replace(/\/+$/, '');
+            }
+            const { protocol, hostname, port } = window.location;
+            if (!hostname) return 'http://127.0.0.1:3000';
+            const httpsDefault = protocol === 'https:' && (!port || port === '443');
+            const http8081 = protocol === 'http:' && port === '8081';
+            if (httpsDefault || http8081 || port === '8081') {
+                return `${protocol}//${hostname}${port ? ':' + port : ''}`.replace(/\/+$/, '');
+            }
+            return `${protocol}//${hostname}:3000`;
+        }
+        const SERVER_URL = resolveCaliberApiBase();
+        
+        const i18n = {
+            zh: {
+                title: "对话", coachIntro: "你好！我是 Caliber 专属教练。请发送你的动作视频，或直接向我提问。",
+                uploadTitle: "上传视频并分析", uploadDesc: "可不填：不填时教练会对画面中全体可见球员做较短点评。",
+                videoPlaceholder: "选填：说明想重点分析哪位球员", cancel: "取消", startAnalysis: "开始分析",
+                inputPlaceholder: "描述你的打法痛点…", btnSend: "", analyzing: "分析中…", videoAnalyzing: "正在分析视频…",
+                coachNoResponse: "教练暂无回应", networkError: "网络异常", uploadFailed: "上传失败",
+                quotePrefix: "引用中：", btnUp: "赞", btnDown: "踩", btnCopy: "复制", btnQuote: "引用",
+                personaBtn: "设定", coachTypeTitle: "选择教练风格",
+                coachTypeSubtitle: "首次使用请选择。之后可在对话里说希望如何沟通，系统会更新教练设定。",
+                coachProfLabel: "专业型", coachProfDesc: "直接、结构化、偏硬核技术",
+                coachHumLabel: "幽默型", coachHumDesc: "轻松有趣，技术仍要讲清楚",
+                coachWarmLabel: "亲和型", coachWarmDesc: "耐心鼓励，小步拆解",
+                personaModalTitle: "教练设定与记忆", personaSoulHeading: "soul.md（人格与沟通）",
+                personaMemHeading: "memory.md（长期记忆）", personaClose: "关闭", personaEmpty: "（暂无）",
+                coachTypeBlocked: "请先选择教练风格。", initFailed: "保存失败",
+                loginTitle: "模拟登录", loginHint: "无密码：输入相同用户名即可加载该账号的对话与 soul / memory。刷新页面后需重新输入。首次使用请切到「首次创建」，创建后选择教练风格。",
+                tabLogin: "已有用户名", tabRegister: "首次创建", loginUserLabel: "用户名",
+                loginUserPlaceholder: "例如：张三 或 player01",
+                loginTabHintLogin: "输入你之前用过的用户名，点「进入」加载历史。",
+                loginTabHintRegister: "新用户名将在服务端对应独立目录；进入后若尚未选过教练风格，将弹出选择。",
+                btnEnter: "进入", btnCreate: "创建用户名",
+                btnSwitchUser: "换用户", loginEmpty: "请输入用户名。", loginTooLong: "用户名请勿超过 48 个字符。",
+                loginLoadFailed: "加载失败，请检查网络或稍后重试。",
+                loginLoadFailedHint: "若用 https 打开本页，请确保本站已配置 /api 反代到后端；勿再直连 http:3000。",
+                loginHashFailed: "无法生成用户标识，请换浏览器或缩短用户名。"
+            },
+            en: {
+                title: "Chat", coachIntro: "Hi! I'm Caliber Coach. Send a video or ask a question.",
+                uploadTitle: "Upload Video", uploadDesc: "Optional: Coach will analyze visible players.",
+                videoPlaceholder: "Optional: Focus on...", cancel: "Cancel", startAnalysis: "Analyze",
+                inputPlaceholder: "Describe pain points...", btnSend: "", analyzing: "Analyzing...", videoAnalyzing: "Analyzing video...",
+                coachNoResponse: "No response.", networkError: "Network error.", uploadFailed: "Failed.",
+                quotePrefix: "Quoting: ", btnUp: "Like", btnDown: "Dislike", btnCopy: "Copy", btnQuote: "Quote",
+                personaBtn: "Profile", coachTypeTitle: "Choose coach style",
+                coachTypeSubtitle: "First-time setup. You can later ask for different tone; the server updates your profile.",
+                coachProfLabel: "Professional", coachProfDesc: "Direct, structured, technical",
+                coachHumLabel: "Humorous", coachHumDesc: "Light and fun, still precise",
+                coachWarmLabel: "Supportive", coachWarmDesc: "Patient, step-by-step",
+                personaModalTitle: "Coach persona & memory", personaSoulHeading: "soul.md (persona)",
+                personaMemHeading: "memory.md (long-term)", personaClose: "Close", personaEmpty: "(Empty)",
+                coachTypeBlocked: "Please choose a coach style first.", initFailed: "Save failed",
+                loginTitle: "Sign in (mock)", loginHint: "No password: type the same display name to load that account’s chat and soul / memory. After refresh, enter again. First time: switch to “Create”, then pick coach style.",
+                tabLogin: "Existing account", tabRegister: "Create new", loginUserLabel: "Display name",
+                loginUserPlaceholder: "e.g. Alex or 张三",
+                loginTabHintLogin: "Enter the name you used before, then Continue.",
+                loginTabHintRegister: "A new name maps to a new server-side folder; you’ll pick coach style if not set yet.",
+                btnEnter: "Continue", btnCreate: "Create name",
+                btnSwitchUser: "Switch", loginEmpty: "Please enter a display name.", loginTooLong: "Max 48 characters.",
+                loginLoadFailed: "Load failed. Check network.",
+                loginLoadFailedHint: "If this page is https, /api must be reverse-proxied to the Node backend.",
+                loginHashFailed: "Could not derive user id."
+            }
+        };
+
+        let currentLang = localStorage.getItem('caliber_lang') || 'zh';
+        if (!i18n[currentLang]) currentLang = 'zh';
+        let COACH_WELCOME_INTRO = i18n[currentLang].coachIntro;
+        const COACH_LOADING_CONTENT = new Set(['分析中…', '正在分析视频…', 'Analyzing...', 'Analyzing video...']);
+
+        let messages = [];
+        let feedbackMap = {};
+        let isLoading = false;
+        let quoteTarget = null;
+        let currentAbortController = null;
+        let selectedVideoFile = null;
+        let needsCoachTypeSelection = false;
+        let threadSoulMd = '';
+        let threadMemoryMd = '';
+
+        /**
+         * soul.md / memory.md 在服务端以中文为主存储；英文 UI 下对展示做固定短语映射。
+         * 用户自由输入或模型摘录的中文段落无法自动翻译，仍会保留中文。
+         */
+        const _SM_FOOTER_ZH =
+            '\n\n---\n\n## 用户对教练风格与沟通方式的偏好（可随对话增量更新）\n\n> 以下为占位；当用户表达希望如何教学、如何沟通时，将在此追加摘录。\n\n（暂无）\n';
+        const _SM_FOOTER_EN =
+            '\n\n---\n\n## Your preferences on coach style & communication (updated over time)\n\n> Placeholder: when you say how you want to be taught or spoken to, excerpts will be appended here.\n\n(None yet)\n';
+
+        const SOUL_MEMORY_ZH_TO_EN_RULES = [
+            [
+                '# 教练灵魂设定（soul.md）\n\n## 基调：幽默型\n\n- 用轻松、风趣的方式讲解技术，适当用比喻或小段子化解紧张感，但**不牺牲技术准确性**。\n- 先让用户愿意听，再给可执行的动作要点；避免冷场式说教。\n- 在关键纠错处仍要明确、具体，幽默服务于理解而非敷衍。\n' +
+                    _SM_FOOTER_ZH,
+                '# Coach persona (soul.md)\n\n## Tone: Humorous\n\n- Explain technique in a light, witty way; use analogies or short asides to ease tension, **without sacrificing accuracy**.\n- Get the user engaged first, then give actionable cues; avoid preachy dead air.\n- On critical fixes, stay concrete and clear—humor serves understanding, not hand-waving.\n' +
+                    _SM_FOOTER_EN,
+            ],
+            [
+                '# 教练灵魂设定（soul.md）\n\n## 基调：亲和型\n\n- 语气耐心、鼓励式，多肯定进步再指出改进点，避免打击积极性。\n- 用「我们一起练」的姿态，把复杂技术拆成小步骤，降低心理压力。\n- 保持专业底线：亲和不等于含糊，结论与练习建议仍须清晰可执行。\n' +
+                    _SM_FOOTER_ZH,
+                '# Coach persona (soul.md)\n\n## Tone: Warm & supportive\n\n- Patient, encouraging tone: affirm progress before corrections; avoid discouraging the user.\n- Use a “we practice together” stance; break complex skills into small steps to lower pressure.\n- Stay professional: warmth is not vagueness—conclusions and drills must still be clear and actionable.\n' +
+                    _SM_FOOTER_EN,
+            ],
+            [
+                '# 教练灵魂设定（soul.md）\n\n## 基调：专业型\n\n- 沟通直接、结构化，优先给出可量化或可自检的动作指令与训练安排。\n- 少废话、多干货；诊断 → 修正 → 练习，一环扣一环。\n- 在尊重用户情绪的前提下，仍以技术正确性与效率为第一目标。\n' +
+                    _SM_FOOTER_ZH,
+                '# Coach persona (soul.md)\n\n## Tone: Professional\n\n- Direct, structured communication; prioritize measurable or self-checkable cues and training plans.\n- Less chatter, more signal: diagnose → fix → drill, in sequence.\n- Respect emotions, but prioritize technical correctness and efficiency.\n' +
+                    _SM_FOOTER_EN,
+            ],
+            [
+                '# 用户记忆（memory.md）\n\n> 存放个人信息、重要对话摘要与用户明确要求记住的内容。\n\n## 个人信息\n\n（待补充）\n\n## 须长期记住\n\n（待补充）\n\n## 重要对话摘录\n\n（暂无）\n',
+                '# User memory (memory.md)\n\n> Personal facts, important chat summaries, and anything you asked to remember.\n\n## Personal info\n\n(To be filled in)\n\n## Long-term memory\n\n(To be filled in)\n\n## Key chat excerpts\n\n(None yet)\n',
+            ],
+            [_SM_FOOTER_ZH, _SM_FOOTER_EN],
+            [
+                '> 存放个人信息、重要对话摘要与用户明确要求记住的内容。',
+                '> Personal facts, important chat summaries, and anything you asked to remember.',
+            ],
+            ['# 教练灵魂设定（soul.md）', '# Coach persona (soul.md)'],
+            ['# 用户记忆（memory.md）', '# User memory (memory.md)'],
+            ['## 基调：专业型', '## Tone: Professional'],
+            ['## 基调：幽默型', '## Tone: Humorous'],
+            ['## 基调：亲和型', '## Tone: Warm & supportive'],
+            ['## 用户对教练风格与沟通方式的偏好（可随对话增量更新）', '## Your preferences on coach style & communication (updated over time)'],
+            ['> 以下为占位；当用户表达希望如何教学、如何沟通时，将在此追加摘录。', '> Placeholder: excerpts appear when you say how you want to be taught or spoken to.'],
+            ['## 个人信息', '## Personal info'],
+            ['## 须长期记住', '## Long-term memory'],
+            ['## 重要对话摘录', '## Key chat excerpts'],
+            ['- **称呼**：', '- **How to address you:**'],
+            ['- **性别**：', '- **Gender:**'],
+            ['- **身高**：', '- **Height:**'],
+            ['- **体重**：', '- **Weight:**'],
+            ['- **其它拍类运动与水平**：', '- **Other racket sports & level:**'],
+            ['- **习惯的打法**：', '- **Usual playing style:**'],
+            ['**补充自述（摘录）：**', '**Free-form notes (excerpt):**'],
+            ['（待补充）', '(To be filled in)'],
+            ['（暂无）', '(None yet)'],
+        ];
+
+        function localizeSoulMemoryMarkdown(md, lang) {
+            if (!md || lang !== 'en') return md;
+            let out = String(md);
+            for (const rule of SOUL_MEMORY_ZH_TO_EN_RULES) {
+                const zh = rule[0];
+                const en = rule[1];
+                if (typeof zh === 'string' && zh) out = out.split(zh).join(en);
+            }
+            out = out.replace(/\n\n---\n\*自动摘录 /g, '\n\n---\n*Auto excerpt ');
+            return out;
+        }
+
+        function refreshPersonaModalMarkdown() {
+            const emptyLabel = i18n[currentLang].personaEmpty;
+            const soulEl = document.getElementById('persona-soul-html');
+            const memEl = document.getElementById('persona-mem-html');
+            if (!soulEl || !memEl) return;
+            const soulSrc = localizeSoulMemoryMarkdown(threadSoulMd, currentLang);
+            const memSrc = localizeSoulMemoryMarkdown(threadMemoryMd, currentLang);
+            try {
+                soulEl.innerHTML = soulSrc.trim()
+                    ? typeof marked !== 'undefined'
+                        ? marked.parse(soulSrc)
+                        : escapeHtml(soulSrc)
+                    : `<span class="text-slate-400">${escapeHtml(emptyLabel)}</span>`;
+                memEl.innerHTML = memSrc.trim()
+                    ? typeof marked !== 'undefined'
+                        ? marked.parse(memSrc)
+                        : escapeHtml(memSrc)
+                    : `<span class="text-slate-400">${escapeHtml(emptyLabel)}</span>`;
+            } catch (e) {
+                soulEl.textContent = soulSrc || emptyLabel;
+                memEl.textContent = memSrc || emptyLabel;
+            }
+        }
+
+        /** 后端 external_user_id：由显示名稳定映射，仅含 [a-z0-9:]，与服务端 sanitize 一致 */
+        let userId = null;
+        let displayUserName = '';
+        let loginTabMode = 'login';
+
+        const chatBox = document.getElementById('chat-box');
+        const userInput = document.getElementById('user-input');
+        const sendBtn = document.getElementById('send-btn');
+        const videoBtn = document.getElementById('video-btn');
+        const stopBtn = document.getElementById('stop-btn');
+
+        async function displayNameToExternalUserId(displayName) {
+            const t = String(displayName || '').trim();
+            if (!t) return null;
+            if (window.crypto && window.crypto.subtle) {
+                const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+                const hex = Array.from(new Uint8Array(buf))
+                    .map((b) => b.toString(16).padStart(2, '0'))
+                    .join('');
+                return ('web:' + hex).slice(0, 128);
+            }
+            let hexRun = '';
+            for (let i = 0; i < t.length; i++) {
+                hexRun += t.charCodeAt(i).toString(16).padStart(4, '0');
+            }
+            return ('webm:' + hexRun).slice(0, 128);
+        }
+
+        function feedbackStorageKey() {
+            return 'caliber_feedback_' + userId;
+        }
+
+        function loadFeedbackMapForUser() {
+            if (!userId) {
+                feedbackMap = {};
+                return;
+            }
+            try {
+                feedbackMap = JSON.parse(localStorage.getItem(feedbackStorageKey()) || '{}');
+            } catch {
+                feedbackMap = {};
+            }
+        }
+
+        function setLoginTab(mode) {
+            const L = i18n[currentLang] || i18n.zh;
+            loginTabMode = mode === 'register' ? 'register' : 'login';
+            const tl = document.getElementById('tab-login');
+            const tr = document.getElementById('tab-register');
+            const hint = document.getElementById('login-tab-hint');
+            const label = document.querySelector('#login-primary-btn .login-primary-label');
+            const active = 'flex-1 py-2.5 rounded-lg text-sm font-bold transition-all bg-white shadow text-slate-900';
+            const idle = 'flex-1 py-2.5 rounded-lg text-sm font-bold transition-all text-slate-500';
+            if (loginTabMode === 'login') {
+                if (tl) tl.className = active;
+                if (tr) tr.className = idle;
+                if (hint) hint.innerText = L.loginTabHintLogin;
+                if (label) label.innerText = L.btnEnter;
+            } else {
+                if (tr) tr.className = active;
+                if (tl) tl.className = idle;
+                if (hint) hint.innerText = L.loginTabHintRegister;
+                if (label) label.innerText = L.btnCreate;
+            }
+        }
+
+        async function submitLoginForm() {
+            const raw = document.getElementById('login-username-input')?.value;
+            await enterWithDisplayName(raw);
+        }
+
+        async function enterWithDisplayName(raw) {
+            const t = String(raw || '').trim();
+            if (!t) {
+                alert(i18n[currentLang].loginEmpty);
+                return;
+            }
+            if (t.length > 48) {
+                alert(i18n[currentLang].loginTooLong);
+                return;
+            }
+            let derived;
+            try {
+                derived = await displayNameToExternalUserId(t);
+            } catch (e) {
+                console.error(e);
+                alert(i18n[currentLang].loginHashFailed);
+                return;
+            }
+            if (!derived) {
+                alert(i18n[currentLang].loginEmpty);
+                return;
+            }
+
+            const lp = document.getElementById('login-primary-btn');
+            const lbl = lp?.querySelector('.login-primary-label');
+            const setLoginBusy = (busy) => {
+                if (lp) lp.disabled = !!busy;
+                if (lbl) {
+                    if (busy) lbl.innerText = currentLang === 'zh' ? '加载中…' : 'Loading…';
+                    else
+                        lbl.innerText =
+                            loginTabMode === 'register'
+                                ? i18n[currentLang].btnCreate
+                                : i18n[currentLang].btnEnter;
+                }
+            };
+
+            setLoginBusy(true);
+            userId = derived;
+            displayUserName = t;
+            localStorage.setItem('caliber_last_display_username', t);
+            const hd = document.getElementById('header-user-display');
+            if (hd) hd.textContent = t.length > 14 ? t.slice(0, 14) + '…' : t;
+            loadFeedbackMapForUser();
+            try {
+                await loadMemoryThread();
+                document.getElementById('login-modal')?.classList.add('hidden');
+                document.getElementById('app-shell')?.classList.remove('hidden');
+                setLoginBusy(false);
+            } catch (e) {
+                console.error(e);
+                const detail = e && (e.message || String(e)) ? String(e.message || e) : '';
+                alert(
+                    i18n[currentLang].loginLoadFailed +
+                        (detail ? '\n\n' + detail : '') +
+                        '\n\n' +
+                        i18n[currentLang].loginLoadFailedHint,
+                );
+                userId = null;
+                displayUserName = '';
+                if (hd) hd.textContent = '';
+                setLoginBusy(false);
+            }
+        }
+
+        function switchUser() {
+            if (currentAbortController) currentAbortController.abort();
+            userId = null;
+            displayUserName = '';
+            messages = [];
+            needsCoachTypeSelection = false;
+            threadSoulMd = '';
+            threadMemoryMd = '';
+            quoteTarget = null;
+            document.getElementById('quote-strip')?.classList.add('hidden');
+            document.getElementById('coach-type-modal')?.classList.add('hidden');
+            document.getElementById('persona-modal')?.classList.add('hidden');
+            document.getElementById('app-shell')?.classList.add('hidden');
+            document.getElementById('login-modal')?.classList.remove('hidden');
+            const hd = document.getElementById('header-user-display');
+            if (hd) hd.textContent = '';
+            feedbackMap = {};
+            isLoading = false;
+            applyCoachGateToInputs();
+            renderAll();
+            const inp = document.getElementById('login-username-input');
+            if (inp) {
+                inp.value = localStorage.getItem('caliber_last_display_username') || '';
+                inp.focus();
+            }
+            setLoginTab(loginTabMode);
+        }
+
+        function applyLanguage() {
+            const L = i18n[currentLang] || i18n.zh;
+            document.querySelectorAll('[data-i18n]').forEach((el) => {
+                const key = el.getAttribute('data-i18n');
+                if (key && L[key]) el.innerText = L[key];
+            });
+            document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+                const key = el.getAttribute('data-i18n-placeholder');
+                if (key && L[key]) el.placeholder = L[key];
+            });
+            COACH_WELCOME_INTRO = L.coachIntro;
+            const quoteLabel = document.getElementById('quote-text-display');
+            if (quoteLabel && quoteTarget) {
+                const prev = quoteLabel.previousElementSibling;
+                if (prev) prev.innerText = L.quotePrefix;
+            }
+            const langLabel = currentLang === 'zh' ? 'EN' : '中';
+            const lb = document.getElementById('lang-btn');
+            if (lb) lb.innerText = langLabel;
+            const lbl = document.getElementById('lang-btn-login');
+            if (lbl) lbl.innerText = langLabel;
+            setLoginTab(loginTabMode);
+            const pm = document.getElementById('persona-modal');
+            if (pm && !pm.classList.contains('hidden')) refreshPersonaModalMarkdown();
+        }
+
+        function toggleLang() {
+            const oldLang = currentLang;
+            currentLang = currentLang === 'zh' ? 'en' : 'zh';
+            localStorage.setItem('caliber_lang', currentLang);
+            applyLanguage();
+
+            messages.forEach(msg => {
+                if (msg.content === i18n[oldLang].coachIntro) msg.content = i18n[currentLang].coachIntro;
+                else if (msg.content === i18n[oldLang].analyzing) msg.content = i18n[currentLang].analyzing;
+                else if (msg.content === i18n[oldLang].videoAnalyzing) msg.content = i18n[currentLang].videoAnalyzing;
+                else if (msg.content === i18n[oldLang].coachNoResponse) msg.content = i18n[currentLang].coachNoResponse;
+                else if (msg.content === i18n[oldLang].networkError) msg.content = i18n[currentLang].networkError;
+                else if (msg.content === i18n[oldLang].uploadFailed) msg.content = i18n[currentLang].uploadFailed;
+                
+                if (msg.content.includes(`【${i18n[oldLang].quotePrefix}】`)) {
+                    msg.content = msg.content.replace(`【${i18n[oldLang].quotePrefix}】`, `【${i18n[currentLang].quotePrefix}】`);
+                }
+            });
+            renderAll();
+        }
+
+        async function loadMemoryThread() {
+            if (!userId) return;
+            const res = await fetch(
+                `${SERVER_URL}/api/coach/memory/thread?external_user_id=${encodeURIComponent(userId)}&language=${encodeURIComponent(currentLang)}`,
+            );
+            if (!res.ok) throw new Error('thread_http_' + res.status);
+            const data = await res.json();
+            threadSoulMd = typeof data.soul_md === 'string' ? data.soul_md : '';
+            threadMemoryMd = typeof data.memory_md === 'string' ? data.memory_md : '';
+
+            const soulReady =
+                (threadSoulMd && threadSoulMd.trim().length > 20) ||
+                !!(data.coach_type && String(data.coach_type).trim());
+            if (typeof data.needs_coach_type_selection === 'boolean') {
+                needsCoachTypeSelection = data.needs_coach_type_selection;
+            } else {
+                needsCoachTypeSelection = !soulReady;
+            }
+
+            let nextMsgs = (data.messages || [])
+                .filter(m => m.content && m.content.trim() !== '' && m.content !== i18n.zh.coachIntro && m.content !== i18n.en.coachIntro)
+                .map((m, i) => ({ role: m.role === 'user' ? 'user' : 'coach', content: m.content, _id: Date.now() + i }));
+
+            let intakeInjected = false;
+            if (!needsCoachTypeSelection) {
+                const intake =
+                    typeof data.pendingCoachPrompt === 'string' && data.pendingCoachPrompt.trim()
+                        ? data.pendingCoachPrompt.trim()
+                        : '';
+                if (intake) {
+                    const hasIntake = nextMsgs.some(
+                        (m) =>
+                            m.role === 'coach' &&
+                            typeof m.content === 'string' &&
+                            (m.content.includes('请问怎么称呼你') || m.content.includes('What should I call you')),
+                    );
+                    if (!hasIntake) {
+                        nextMsgs = [{ role: 'coach', content: intake, _id: Date.now() - 400000 }, ...nextMsgs];
+                        intakeInjected = true;
+                    }
+                }
+            }
+
+            messages = nextMsgs;
+            renderAll();
+            if (intakeInjected) syncThreadToServer(messages);
+
+            const ctm = document.getElementById('coach-type-modal');
+            if (ctm) ctm.classList.toggle('hidden', !needsCoachTypeSelection);
+            applyCoachGateToInputs();
+        }
+
+        async function submitCoachType(coachTypeZh) {
+            try {
+                const res = await fetch(`${SERVER_URL}/api/coach/soul-memory/init`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ external_user_id: userId, coach_type: coachTypeZh }),
+                });
+                const j = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(j.error || j.message || String(res.status));
+                const ctm = document.getElementById('coach-type-modal');
+                if (ctm) ctm.classList.add('hidden');
+                needsCoachTypeSelection = false;
+                await loadMemoryThread();
+            } catch (e) {
+                console.error(e);
+                alert(`${i18n[currentLang].initFailed}: ${e.message || e}`);
+            }
+        }
+
+        async function openPersonaModal() {
+            if (!userId || needsCoachTypeSelection) return;
+            try {
+                const res = await fetch(
+                    `${SERVER_URL}/api/coach/memory/thread?external_user_id=${encodeURIComponent(userId)}&language=${encodeURIComponent(currentLang)}`,
+                );
+                const data = await res.json();
+                threadSoulMd = typeof data.soul_md === 'string' ? data.soul_md : '';
+                threadMemoryMd = typeof data.memory_md === 'string' ? data.memory_md : '';
+            } catch (err) {
+                console.error(err);
+            }
+            refreshPersonaModalMarkdown();
+            document.getElementById('persona-modal').classList.remove('hidden');
+        }
+
+        function escapeHtml(s) {
+            const d = document.createElement('div');
+            d.textContent = s;
+            return d.innerHTML;
+        }
+
+        function closePersonaModal() {
+            document.getElementById('persona-modal').classList.add('hidden');
+        }
+
+        function bootCaliberPage() {
+            try {
+                if (!i18n[currentLang]) currentLang = 'zh';
+                applyLanguage();
+                setLoginTab('login');
+                const inp = document.getElementById('login-username-input');
+                if (inp) {
+                    inp.value = localStorage.getItem('caliber_last_display_username') || '';
+                    setTimeout(() => {
+                        try {
+                            inp.focus();
+                        } catch (_) {}
+                    }, 50);
+                }
+            } catch (err) {
+                console.error('bootCaliberPage', err);
+            }
+        }
+
+        /** 委托点击：避免 onload 抛错导致未绑定；微信/WebView 上子节点点击也能命中 */
+        document.addEventListener(
+            'click',
+            (ev) => {
+                const btn = ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('#login-primary-btn') : null;
+                if (!btn || btn.disabled) return;
+                ev.preventDefault();
+                void submitLoginForm();
+            },
+            false,
+        );
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', bootCaliberPage);
+        } else {
+            bootCaliberPage();
+        }
+
+        function renderAll() {
+            chatBox.innerHTML = '';
+            messages.forEach(msg => {
+                const isUser = msg.role === 'user';
+                const isActionable = !isUser && !COACH_LOADING_CONTENT.has(msg.content);
+                const feedback = feedbackMap[msg._id];
+
+                const html = `
+                    <div class="flex flex-col ${isUser ? 'items-end' : 'items-start'} w-full mb-4">
+                        <div class="max-w-[85%] flex flex-col items-start"> 
+                            <div class="px-4 py-3 text-[15px] leading-relaxed text-left break-words ${
+                                isUser 
+                                ? 'bubble-user rounded-[22px] rounded-tr-sm bg-zinc-900' 
+                                : 'bubble-coach rounded-[22px] rounded-tl-sm'
+                            }">
+                                <div class="markdown-body ${!isUser && !isActionable ? 'loading-dots' : ''}">
+                                    ${(() => {
+                                        if (!isActionable) return msg.content; 
+                                        try { return typeof marked !== 'undefined' ? marked.parse(msg.content) : msg.content; } 
+                                        catch (e) { return msg.content; }
+                                    })()}
+                                </div>
+                            </div>
+                            
+                            ${isActionable ? `
+                            <div class="flex items-center space-x-4 mt-2 px-2">
+                                <button onclick="handleFeedback(${msg._id}, 'up')" class="feedback-btn text-xs font-semibold ${feedback === 'up' ? 'text-blue-600' : 'text-slate-400'}">👍 ${i18n[currentLang].btnUp}</button>
+                                <button onclick="handleFeedback(${msg._id}, 'down')" class="feedback-btn text-xs font-semibold ${feedback === 'down' ? 'text-blue-600' : 'text-slate-400'}">👎 ${i18n[currentLang].btnDown}</button>
+                                <button onclick="copyMessage(${msg._id})" class="text-[11px] font-semibold text-slate-400 hover:text-slate-800">📋 ${i18n[currentLang].btnCopy}</button>
+                                <button onclick="setQuote(${msg._id})" class="text-[11px] font-semibold ${quoteTarget && quoteTarget.id === msg._id ? 'text-blue-600' : 'text-slate-400 hover:text-slate-800'}">💬 ${i18n[currentLang].btnQuote}</button>
+                            </div>
+                            ` : ''}
+                        </div>
+                    </div>
+                `;
+                chatBox.insertAdjacentHTML('beforeend', html);
+            });
+            chatBox.scrollTo({ top: chatBox.scrollHeight, behavior: 'smooth' });
+        }
+
+        // 恢复你原始的反馈请求格式，确保写入 JSONL
+        async function handleFeedback(id, rating) {
+            if (!userId) return;
+            const msg = messages.find(m => m._id === id);
+            if (!msg || feedbackMap[id] === rating) return;
+            feedbackMap[id] = rating;
+            localStorage.setItem(feedbackStorageKey(), JSON.stringify(feedbackMap));
+            renderAll();
+            try {
+                await fetch(`${SERVER_URL}/api/coach/feedback`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ external_user_id: userId, message_id: String(id), rating, message_content: msg.content, client_ts: Date.now() })
+                });
+            } catch (e) { console.error('反馈同步失败'); }
+        }
+
+        // 完全还原兼容非 HTTPS（HTTPIP地址）的复制模式
+        function copyMessage(id) {
+            const msg = messages.find(m => m._id === id);
+            if (!msg) return;
+            const textToCopy = msg.content;
+            
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(textToCopy).then(() => alert(currentLang === 'zh' ? '已复制' : 'Copied'));
+            } else {
+                let textArea = document.createElement("textarea");
+                textArea.value = textToCopy;
+                textArea.style.position = "fixed"; textArea.style.left = "-999999px"; textArea.style.top = "-999999px";
+                document.body.appendChild(textArea); textArea.focus(); textArea.select();
+                try { 
+                    document.execCommand('copy'); 
+                    alert(currentLang === 'zh' ? '已复制' : 'Copied'); 
+                } catch (err) { 
+                    alert(currentLang === 'zh' ? '复制失败，请长按手动复制' : 'Failed to copy'); 
+                }
+                textArea.remove();
+            }
+        }
+
+        function setQuote(id) {
+            const msg = messages.find(m => m._id === id);
+            if (!msg) return;
+            quoteTarget = { id: msg._id, content: msg.content };
+            document.getElementById('quote-strip').classList.remove('hidden');
+            let displayContent = msg.content.replace(/\n/g, ' ');
+            document.getElementById('quote-text-display').innerText = displayContent.length > 20 ? displayContent.slice(0, 20) + '...' : displayContent;
+            document.getElementById('quote-text-display').previousElementSibling.innerText = i18n[currentLang].quotePrefix;
+            userInput.focus();
+            renderAll();
+        }
+
+        function clearQuote() {
+            quoteTarget = null; document.getElementById('quote-strip').classList.add('hidden'); renderAll();
+        }
+
+        function applyCoachGateToInputs() {
+            const gate = isLoading || needsCoachTypeSelection;
+            userInput.disabled = gate;
+            sendBtn.disabled = gate;
+            videoBtn.disabled = gate;
+            if (needsCoachTypeSelection) videoBtn.style.opacity = '0.35';
+            else videoBtn.style.opacity = isLoading ? '0.3' : '1';
+            const pb = document.getElementById('persona-btn');
+            if (pb) pb.classList.toggle('hidden', needsCoachTypeSelection || !userId);
+        }
+
+        function toggleLoading(state) {
+            isLoading = state;
+            applyCoachGateToInputs();
+        }
+
+        async function handleSend() {
+            if (!userId) return;
+            if (isLoading) return;
+            if (needsCoachTypeSelection) {
+                alert(i18n[currentLang].coachTypeBlocked);
+                return;
+            }
+            let rawInput = userInput.value.trim();
+            if (!rawInput) return;
+            let finalInput = quoteTarget ? `【${i18n[currentLang].quotePrefix}】\n${quoteTarget.content}\n\n${rawInput}` : rawInput;
+            
+            userInput.value = ''; clearQuote();
+            
+            // 恢复 Date.now() 作为原版 ID
+            const newMessages = [...messages, { role: 'user', content: finalInput, _id: Date.now() }];
+            messages = [...newMessages, { role: 'coach', content: i18n[currentLang].analyzing, _id: Date.now() + 1 }];
+            
+            renderAll(); toggleLoading(true);
+            currentAbortController = new AbortController();
+            stopBtn.classList.remove('hidden');
+
+            try {
+                const res = await fetch(`${SERVER_URL}/api/coach`, {
+                    method: 'POST', signal: currentAbortController.signal, headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        input: finalInput, 
+                        history: [{role: 'coach', content: COACH_WELCOME_INTRO}, ...newMessages.map(m => ({role: m.role, content: m.content}))], 
+                        external_user_id: userId, language: currentLang 
+                    })
+                });
+                const data = await res.json();
+                messages.pop(); 
+                messages.push({ role: 'coach', content: data.reply || i18n[currentLang].coachNoResponse, _id: Date.now() });
+                syncThreadToServer(messages);
+            } catch (e) {
+                messages.pop();
+                messages.push({ role: 'coach', content: e.name === 'AbortError' ? (currentLang === 'zh' ? '🛑 分析已取消。' : '🛑 Analysis cancelled.') : i18n[currentLang].networkError, _id: Date.now() });
+            } finally {
+                currentAbortController = null; stopBtn.classList.add('hidden'); renderAll(); toggleLoading(false);
+            }
+        }
+
+        function handleFileSelect(e) {
+            if (!userId) {
+                e.target.value = '';
+                return;
+            }
+            if (needsCoachTypeSelection) {
+                alert(i18n[currentLang].coachTypeBlocked);
+                e.target.value = '';
+                return;
+            }
+            selectedVideoFile = e.target.files[0];
+            if (!selectedVideoFile) return;
+            if (selectedVideoFile.size > 50 * 1024 * 1024) { alert(currentLang === 'zh' ? '视频须小于50MB' : 'Video must be <50MB'); return; }
+            document.getElementById('video-note').value = '';
+            document.getElementById('video-modal').classList.remove('hidden');
+        }
+
+        function closeVideoModal() {
+            selectedVideoFile = null; document.getElementById('video-input').value = '';
+            document.getElementById('video-modal').classList.add('hidden');
+        }
+
+        async function confirmVideoUpload() {
+            if (!userId) return;
+            if (isLoading || !selectedVideoFile) return;
+            if (needsCoachTypeSelection) {
+                alert(i18n[currentLang].coachTypeBlocked);
+                return;
+            }
+            const note = document.getElementById('video-note').value.trim();
+            const file = selectedVideoFile;
+            closeVideoModal();
+
+            let bubbleText = note 
+                ? (currentLang === 'zh' ? `已上传视频，针对：${note}` : `Uploaded video, focusing on: ${note}`) 
+                : (currentLang === 'zh' ? `已上传动作视频，未指定重点球员。` : `Uploaded video. Analyzing all players.`);
+            
+            let formDataInput = note;
+            if (quoteTarget) {
+                formDataInput = `【${i18n[currentLang].quotePrefix}】\n${quoteTarget.content}\n\n${note || ''}`;
+                bubbleText = `（引用上文）` + bubbleText;
+            }
+
+            const newMessages = [...messages, { role: 'user', content: bubbleText, _id: Date.now() }];
+            const historyForUpload = [{role: 'coach', content: COACH_WELCOME_INTRO}, ...newMessages.map(m => ({role: m.role, content: m.content}))];
+            
+            messages = [...newMessages, { role: 'coach', content: i18n[currentLang].videoAnalyzing, _id: Date.now() + 1 }];
+            clearQuote(); renderAll(); toggleLoading(true);
+            currentAbortController = new AbortController();
+            stopBtn.classList.remove('hidden');
+
+            const formData = new FormData();
+            formData.append('video', file);
+            formData.append('history', JSON.stringify(historyForUpload));
+            formData.append('external_user_id', userId);
+            formData.append('language', currentLang);
+            if (formDataInput) formData.append('input', formDataInput);
+
+            try {
+                const res = await fetch(`${SERVER_URL}/api/coach/video`, { method: 'POST', signal: currentAbortController.signal, body: formData });
+                const text = await res.text();
+                let reply = 'Error';
+                try {
+                    const j = JSON.parse(text);
+                    reply = j.reply || j.message || j.error || i18n[currentLang].coachNoResponse;
+                } catch { reply = text; }
+
+                messages.pop(); messages.push({ role: 'coach', content: reply, _id: Date.now() });
+                syncThreadToServer(messages);
+            } catch (e) {
+                messages.pop();
+                if (e.name === 'AbortError') {
+                    messages.push({ role: 'coach', content: currentLang === 'zh' ? '🛑 视频分析已取消。' : '🛑 Video analysis cancelled.', _id: Date.now() });
+                } else {
+                    messages.push({ role: 'coach', content: i18n[currentLang].uploadFailed, _id: Date.now() });
+                }
+            } finally {
+                currentAbortController = null; stopBtn.classList.add('hidden'); renderAll(); toggleLoading(false);
+            }
+        }
+
+        function stopAnalysis() { if (currentAbortController) currentAbortController.abort(); }
+
+        function syncThreadToServer(msgs) {
+            if (!userId) return;
+            const payload = [{role: 'coach', content: COACH_WELCOME_INTRO}, ...msgs.map(m => ({role: m.role, content: m.content}))];
+            fetch(`${SERVER_URL}/api/coach/memory/thread`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ external_user_id: userId, messages: payload })
+            });
+        }
+    </script>
+</body>
+</html>

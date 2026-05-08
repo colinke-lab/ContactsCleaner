@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "Caliber Coach",
+  "navigationStyle": "custom",
+  "usingComponents": {
+    "mp-html": "mp-html"
+  }
+}
