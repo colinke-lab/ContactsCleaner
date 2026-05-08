@@ -4,7 +4,7 @@
  */
 
 /** 与 reference 中 `!hostname` 分支一致；真机调试请改为可访问的后端地址 */
-const SERVER_URL = 'http://101.43.57.129:3000';
+const SERVER_URL = 'https://www.calibersports.cn';
 
 const I18N = {
   zh: {
@@ -44,7 +44,7 @@ const I18N = {
     personaEmpty: '（暂无）',
     coachTypeBlocked: '请先选择教练风格。',
     initFailed: '保存失败',
-    loginTitle: '模拟登录',
+    loginTitle: '用户登录',
     loginHint:
       '无密码：输入相同用户名即可加载该账号的对话与 soul / memory。刷新页面后需重新输入。首次使用请切到「首次创建」，创建后选择教练风格。',
     tabLogin: '已有用户名',
@@ -107,7 +107,7 @@ const I18N = {
     personaEmpty: '(Empty)',
     coachTypeBlocked: 'Please choose a coach style first.',
     initFailed: 'Save failed',
-    loginTitle: 'Sign in (mock)',
+    loginTitle: 'Sign in',
     loginHint:
       "No password: type the same display name to load that account's chat and soul / memory. After refresh, enter again. First time: switch to \"Create\", then pick coach style.",
     tabLogin: 'Existing account',

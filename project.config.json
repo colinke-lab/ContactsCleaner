@@ -2,7 +2,16 @@
   "compileType": "miniprogram",
   "libVersion": "trial",
   "packOptions": {
-    "ignore": [],
+    "ignore": [
+      {
+        "type": "folder",
+        "value": "caliber-pipeline/venv"
+      },
+      {
+        "type": "folder",
+        "value": ".venv-rag"
+      }
+    ],
     "include": []
   },
   "setting": {
@@ -36,6 +45,6 @@
     "tabIndent": "auto",
     "tabSize": 2
   },
-  "appid": "wx427522569901a224",
+  "appid": "wxe75aad74ee693bbd",
   "simulatorPluginLibVersion": {}
 }

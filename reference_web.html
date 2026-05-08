@@ -13,9 +13,11 @@
             --user-bubble: #1a1a1a;
         }
 
-        body { 
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; 
-            background-color: var(--doubao-bg); 
+        body {
+            margin: 0;
+            height: 100%;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--doubao-bg);
         }
         
         .message-content {
@@ -70,14 +72,35 @@
         .feedback-btn:active {
             transform: scale(0.9);
         }
+
+        /* iPad / iOS Safari：100vh 常大于可见视口，配合 overflow-hidden 会把底部输入栏裁掉 */
+        html {
+            height: 100%;
+        }
+        #app-shell.coach-app-viewport {
+            box-sizing: border-box;
+            min-height: 0;
+            height: 100vh;
+            max-height: 100vh;
+        }
+        @supports (height: 100dvh) {
+            #app-shell.coach-app-viewport {
+                height: 100dvh;
+                max-height: 100dvh;
+            }
+        }
+        #chat-box {
+            min-height: 0;
+            -webkit-overflow-scrolling: touch;
+        }
     </style>
 </head>
-<body class="min-h-screen overflow-hidden text-slate-800 bg-[#f5f5f7]">
+<body class="h-full min-h-0 overflow-hidden text-slate-800 bg-[#f5f5f7]">
 
     <div id="login-modal" class="fixed inset-0 z-[70] flex items-center justify-center bg-[#f5f5f7] px-4">
         <div class="bg-white rounded-3xl w-full max-w-md p-6 shadow-xl border border-slate-100 text-left">
             <div class="flex justify-between items-start gap-3 mb-1">
-                <h2 class="font-bold text-xl text-slate-900 flex-1 min-w-0" data-i18n="loginTitle">模拟登录</h2>
+                <h2 class="font-bold text-xl text-slate-900 flex-1 min-w-0" data-i18n="loginTitle">用户登录</h2>
                 <button type="button" id="lang-btn-login" onclick="toggleLang()" class="shrink-0 text-sm font-semibold text-blue-600 hover:bg-blue-50 px-3 py-1.5 rounded-full border border-slate-200">EN</button>
             </div>
             <p class="text-xs text-slate-500 mb-4 leading-relaxed" data-i18n="loginHint">无密码：输入相同用户名即可加载该账号的对话与 soul / memory。首次使用请先「创建用户名」，随后选择教练风格。</p>
@@ -97,7 +120,7 @@
         </div>
     </div>
 
-    <div id="app-shell" class="hidden flex flex-col h-screen overflow-hidden">
+    <div id="app-shell" class="hidden flex flex-col overflow-hidden coach-app-viewport">
 
     <header class="bg-white/80 backdrop-blur-md px-5 py-3 flex justify-between items-center border-b border-slate-100 z-20 relative">
         <div class="flex items-center gap-2 min-w-0">
@@ -124,7 +147,7 @@
 
     <main id="chat-box" class="flex-1 overflow-y-auto p-4 space-y-6 pb-32 hide-scrollbar relative"></main>
 
-    <footer class="bg-transparent shrink-0 mb-6 px-4 relative">
+    <footer class="bg-transparent shrink-0 px-4 relative mb-[max(1.5rem,env(safe-area-inset-bottom,0px))]">
         <div class="bg-white border border-slate-100 rounded-[28px] shadow-2xl shadow-blue-900/5 max-w-4xl mx-auto relative">
             <div id="quote-strip" class="hidden absolute top-0 left-6 right-6 -translate-y-full bg-white/90 backdrop-blur-md border border-slate-100 border-b-0 px-4 py-2 flex justify-between items-center text-xs text-slate-400 shadow-sm rounded-t-xl">
                 <div class="truncate flex-1 mr-4"><span data-i18n="quotePrefix">引用中：</span><span id="quote-text-display"></span></div>
@@ -256,7 +279,7 @@
                 personaModalTitle: "教练设定与记忆", personaSoulHeading: "soul.md（人格与沟通）",
                 personaMemHeading: "memory.md（长期记忆）", personaClose: "关闭", personaEmpty: "（暂无）",
                 coachTypeBlocked: "请先选择教练风格。", initFailed: "保存失败",
-                loginTitle: "模拟登录", loginHint: "无密码：输入相同用户名即可加载该账号的对话与 soul / memory。刷新页面后需重新输入。首次使用请切到「首次创建」，创建后选择教练风格。",
+                loginTitle: "用户登录", loginHint: "无密码：输入相同用户名即可加载该账号的对话与 soul / memory。刷新页面后需重新输入。首次使用请切到「首次创建」，创建后选择教练风格。",
                 tabLogin: "已有用户名", tabRegister: "首次创建", loginUserLabel: "用户名",
                 loginUserPlaceholder: "例如：张三 或 player01",
                 loginTabHintLogin: "输入你之前用过的用户名，点「进入」加载历史。",
@@ -282,7 +305,7 @@
                 personaModalTitle: "Coach persona & memory", personaSoulHeading: "soul.md (persona)",
                 personaMemHeading: "memory.md (long-term)", personaClose: "Close", personaEmpty: "(Empty)",
                 coachTypeBlocked: "Please choose a coach style first.", initFailed: "Save failed",
-                loginTitle: "Sign in (mock)", loginHint: "No password: type the same display name to load that account’s chat and soul / memory. After refresh, enter again. First time: switch to “Create”, then pick coach style.",
+                loginTitle: "Sign in", loginHint: "No password: type the same display name to load that account’s chat and soul / memory. After refresh, enter again. First time: switch to “Create”, then pick coach style.",
                 tabLogin: "Existing account", tabRegister: "Create new", loginUserLabel: "Display name",
                 loginUserPlaceholder: "e.g. Alex or 张三",
                 loginTabHintLogin: "Enter the name you used before, then Continue.",
