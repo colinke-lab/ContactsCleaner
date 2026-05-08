@@ -112,10 +112,9 @@ module.exports.pick = pick;
         <block wx:for="{{messages}}" wx:key="_id">
           <view id="msg-{{item._id}}" class="msg-row {{item.role === 'user' ? 'msg-row--user' : 'msg-row--coach'}}">
             <view class="msg-bubble {{item.role === 'user' ? 'msg-bubble--user' : 'msg-bubble--coach'}}">
-              <mp-html 
-                class="msg-mp-html" 
-                content="{{item.content}}" 
-                markdown="{{true}}" 
+              <mp-html
+                class="msg-mp-html"
+                content="{{item.html}}"
                 selectable="{{true}}"
                 copy-link="{{false}}"
               />

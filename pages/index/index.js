@@ -108,6 +108,8 @@ const COACH_TYPE_CHOICES = [
   { id: 'hum', serverZh: '幽默型', labelKey: 'coachHumLabel', descKey: 'coachHumDesc' },
   { id: 'warm', serverZh: '亲和型', labelKey: 'coachWarmLabel', descKey: 'coachWarmDesc' },
 ];
+const USER_BUBBLE_BG = '#1a1a1a';
+const COACH_BUBBLE_BG = '#ffffff';
 
 /**
  * 自定义导航栏：整栏高度按胶囊带计算；右侧操作区单独与胶囊顶/同高对齐，不与左侧 Logo 做垂直居中绑定。
@@ -157,9 +159,21 @@ function escapeHtml(s) {
     .replace(/"/g, '&quot;');
 }
 
+function getAdaptiveTextColor(bgHex) {
+  const hex = String(bgHex || '').replace('#', '');
+  if (!/^[0-9a-fA-F]{6}$/.test(hex)) return '#111111';
+  const r = parseInt(hex.slice(0, 2), 16);
+  const g = parseInt(hex.slice(2, 4), 16);
+  const b = parseInt(hex.slice(4, 6), 16);
+  // 感知亮度：深色底用白字，浅色底用深字
+  const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
+  return luminance < 160 ? '#ffffff' : '#111111';
+}
+
 /** 用户气泡：纯文本转安全 HTML */
 function formatUserHtml(raw) {
-  return `<p class="md-plain md-plain--user">${escapeHtml(raw).replace(/\n/g, '<br/>')}</p>`;
+  const textColor = getAdaptiveTextColor(USER_BUBBLE_BG);
+  return `<p class="md-plain md-plain--user" style="color:${textColor};">${escapeHtml(raw).replace(/\n/g, '<br/>')}</p>`;
 }
 
 /** 加载中气泡：无 Markdown，保留 loading-dots 样式类 */
@@ -167,18 +181,169 @@ function formatLoadingHtml(raw) {
   return `<p class="md-plain md-plain--loading">${escapeHtml(raw)}</p>`;
 }
 
-/** 教练气泡：轻量 Markdown（**粗体**、换行），与 reference 中 marked 主路径接近的降级方案 */
-function formatCoachHtml(raw) {
-  const parts = String(raw || '').split(/(\*\*.+?\*\*)/g);
-  const inner = parts
-    .map((part) => {
-      if (/^\*\*.+\*\*$/.test(part)) {
-        return '<strong>' + escapeHtml(part.slice(2, -2)) + '</strong>';
+function renderInlineMarkdown(raw) {
+  const tokens = [];
+  const src = String(raw || '');
+  let i = 0;
+  while (i < src.length) {
+    if (src.startsWith('**', i)) {
+      const end = src.indexOf('**', i + 2);
+      if (end !== -1) {
+        tokens.push({ t: 'strong', v: src.slice(i + 2, end) });
+        i = end + 2;
+        continue;
       }
-      return escapeHtml(part).replace(/\n/g, '<br/>');
+    }
+    if (src.startsWith('*', i)) {
+      const end = src.indexOf('*', i + 1);
+      if (end !== -1) {
+        tokens.push({ t: 'em', v: src.slice(i + 1, end) });
+        i = end + 1;
+        continue;
+      }
+    }
+    if (src.startsWith('`', i)) {
+      const end = src.indexOf('`', i + 1);
+      if (end !== -1) {
+        tokens.push({ t: 'code', v: src.slice(i + 1, end) });
+        i = end + 1;
+        continue;
+      }
+    }
+    if (src.startsWith('[', i)) {
+      const mid = src.indexOf('](', i + 1);
+      const end = mid !== -1 ? src.indexOf(')', mid + 2) : -1;
+      if (mid !== -1 && end !== -1) {
+        tokens.push({
+          t: 'link',
+          txt: src.slice(i + 1, mid),
+          href: src.slice(mid + 2, end),
+        });
+        i = end + 1;
+        continue;
+      }
+    }
+    tokens.push({ t: 'txt', v: src[i] });
+    i += 1;
+  }
+
+  return tokens
+    .map((k) => {
+      if (k.t === 'strong') return `<strong>${escapeHtml(k.v)}</strong>`;
+      if (k.t === 'em') return `<em>${escapeHtml(k.v)}</em>`;
+      if (k.t === 'code') return `<code>${escapeHtml(k.v)}</code>`;
+      if (k.t === 'link') {
+        const href = escapeHtml(k.href);
+        return `<a href="${href}">${escapeHtml(k.txt)}</a>`;
+      }
+      return escapeHtml(k.v);
     })
-    .join('');
-  return `<div class="md-plain">${inner}</div>`;
+    .join('')
+    .replace(/\n/g, '<br/>');
+}
+
+function markdownToHtml(md) {
+  const lines = String(md || '').replace(/\r\n/g, '\n').split('\n');
+  const out = [];
+  let inUl = false;
+  let inOl = false;
+  let inCode = false;
+  let codeLang = '';
+  let codeBuf = [];
+
+  const closeLists = () => {
+    if (inUl) out.push('</ul>');
+    if (inOl) out.push('</ol>');
+    inUl = false;
+    inOl = false;
+  };
+
+  for (let idx = 0; idx < lines.length; idx++) {
+    const line = lines[idx];
+
+    const codeFence = line.match(/^```([a-zA-Z0-9_-]+)?\s*$/);
+    if (codeFence) {
+      if (!inCode) {
+        closeLists();
+        inCode = true;
+        codeLang = codeFence[1] || '';
+        codeBuf = [];
+      } else {
+        const cls = codeLang ? ` class="language-${escapeHtml(codeLang)}"` : '';
+        out.push(`<pre><code${cls}>${escapeHtml(codeBuf.join('\n'))}</code></pre>`);
+        inCode = false;
+        codeLang = '';
+        codeBuf = [];
+      }
+      continue;
+    }
+
+    if (inCode) {
+      codeBuf.push(line);
+      continue;
+    }
+
+    if (!line.trim()) {
+      closeLists();
+      continue;
+    }
+
+    const h = line.match(/^(#{1,6})\s+(.+)$/);
+    if (h) {
+      closeLists();
+      const lv = Math.min(h[1].length, 6);
+      out.push(`<h${lv}>${renderInlineMarkdown(h[2])}</h${lv}>`);
+      continue;
+    }
+
+    const bq = line.match(/^>\s?(.+)$/);
+    if (bq) {
+      closeLists();
+      out.push(`<blockquote>${renderInlineMarkdown(bq[1])}</blockquote>`);
+      continue;
+    }
+
+    const ul = line.match(/^\s*[-*+]\s+(.+)$/);
+    if (ul) {
+      if (inOl) {
+        out.push('</ol>');
+        inOl = false;
+      }
+      if (!inUl) {
+        out.push('<ul>');
+        inUl = true;
+      }
+      out.push(`<li>${renderInlineMarkdown(ul[1])}</li>`);
+      continue;
+    }
+
+    const ol = line.match(/^\s*\d+\.\s+(.+)$/);
+    if (ol) {
+      if (inUl) {
+        out.push('</ul>');
+        inUl = false;
+      }
+      if (!inOl) {
+        out.push('<ol>');
+        inOl = true;
+      }
+      out.push(`<li>${renderInlineMarkdown(ol[1])}</li>`);
+      continue;
+    }
+
+    closeLists();
+    out.push(`<p class="md-plain">${renderInlineMarkdown(line)}</p>`);
+  }
+
+  closeLists();
+  if (inCode) out.push(`<pre><code>${escapeHtml(codeBuf.join('\n'))}</code></pre>`);
+  return out.join('');
+}
+
+/** 教练气泡：更完整 Markdown（标题/列表/引用/代码块/链接/粗斜体） */
+function formatCoachHtml(raw) {
+  const textColor = getAdaptiveTextColor(COACH_BUBBLE_BG);
+  return `<div class="md-plain" style="color:${textColor};">${markdownToHtml(raw)}</div>`;
 }
 
 function enrichMessage(m, _lang) {
@@ -926,19 +1091,5 @@ Page({
  * Persona 弹窗：入参已为当前语言下 localizeSoulMemoryMarkdown 之后的结果，仅做分段与 ** 粗体 → HTML。
  */
 function personaLocalMdToHtml(processedMd) {
-  const parts = String(processedMd || '').split(/\n\n+/);
-  return parts
-    .map((para) => {
-      const chunks = para.split(/(\*\*.+?\*\*)/g);
-      const inner = chunks
-        .map((part) => {
-          if (/^\*\*.+\*\*$/.test(part)) {
-            return '<strong>' + escapeHtml(part.slice(2, -2)) + '</strong>';
-          }
-          return escapeHtml(part).replace(/\n/g, '<br/>');
-        })
-        .join('');
-      return `<p class="md-plain">${inner}</p>`;
-    })
-    .join('');
+  return markdownToHtml(processedMd);
 }
