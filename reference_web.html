@@ -10,7 +10,8 @@
         :root {
             --doubao-bg: #f5f5f7;
             --primary-blue: #2f54eb;
-            --user-bubble: #1a1a1a;
+            /* 与发送按钮 bg-blue-600 一致 */
+            --user-bubble: #2563eb;
         }
 
         body {
@@ -38,7 +39,7 @@
         .markdown-body p:last-child { margin-bottom: 0 !important; }
         .markdown-body ul, .markdown-body ol { padding-left: 1.25rem !important; margin-bottom: 0.5rem !important; text-align: left !important; }
         .markdown-body li { list-style-type: disc; }
-        .bg-zinc-900 .markdown-body strong { color: #ffffff !important; font-weight: bold; }
+        .bubble-user .markdown-body strong { color: #ffffff !important; font-weight: bold; }
         .bg-white .markdown-body strong { color: #000000 !important; font-weight: bold; }
 
         /* Q版放映机图标样式 */
@@ -61,6 +62,7 @@
         .bubble-user {
             background-color: var(--user-bubble);
             color: #ffffff;
+            box-shadow: 0 8px 24px rgba(37, 99, 235, 0.25);
         }
 
         /* 触摸优化 */
@@ -784,7 +786,7 @@
                         <div class="max-w-[85%] flex flex-col items-start"> 
                             <div class="px-4 py-3 text-[15px] leading-relaxed text-left break-words ${
                                 isUser 
-                                ? 'bubble-user rounded-[22px] rounded-tr-sm bg-zinc-900' 
+                                ? 'bubble-user rounded-[22px] rounded-tr-sm bg-blue-600' 
                                 : 'bubble-coach rounded-[22px] rounded-tl-sm'
                             }">
                                 <div class="markdown-body ${!isUser && !isActionable ? 'loading-dots' : ''}">

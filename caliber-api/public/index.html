@@ -10,7 +10,8 @@
         :root {
             --doubao-bg: #f5f5f7;
             --primary-blue: #2f54eb;
-            --user-bubble: #1a1a1a;
+            /* 与发送按钮 bg-blue-600 一致 */
+            --user-bubble: #2563eb;
         }
 
         body {
@@ -38,7 +39,7 @@
         .markdown-body p:last-child { margin-bottom: 0 !important; }
         .markdown-body ul, .markdown-body ol { padding-left: 1.25rem !important; margin-bottom: 0.5rem !important; text-align: left !important; }
         .markdown-body li { list-style-type: disc; }
-        .bg-zinc-900 .markdown-body strong { color: #ffffff !important; font-weight: bold; }
+        .bubble-user .markdown-body strong { color: #ffffff !important; font-weight: bold; }
         .bg-white .markdown-body strong { color: #000000 !important; font-weight: bold; }
 
         /* Q版放映机图标样式 */
@@ -61,6 +62,7 @@
         .bubble-user {
             background-color: var(--user-bubble);
             color: #ffffff;
+            box-shadow: 0 8px 24px rgba(37, 99, 235, 0.25);
         }
 
         /* 触摸优化 */
@@ -124,7 +126,9 @@
 
     <header class="bg-white/80 backdrop-blur-md px-5 py-3 flex justify-between items-center border-b border-slate-100 z-20 relative">
         <div class="flex items-center gap-2 min-w-0">
-            <div class="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center text-white font-bold text-sm shadow-sm shrink-0">C</div>
+            <div class="shrink-0">
+                <img src="Caliber_Logo.png" alt="Caliber Coach logo" class="h-12 w-12 object-contain" />
+            </div>
             <div class="min-w-0 flex flex-col">
                 <h1 class="font-bold text-[17px] tracking-tight text-slate-900 truncate" data-i18n="title">对话</h1>
                 <span id="header-user-display" class="text-[11px] text-slate-400 truncate max-w-[10rem] sm:max-w-[14rem]"></span>
@@ -782,7 +786,7 @@
                         <div class="max-w-[85%] flex flex-col items-start"> 
                             <div class="px-4 py-3 text-[15px] leading-relaxed text-left break-words ${
                                 isUser 
-                                ? 'bubble-user rounded-[22px] rounded-tr-sm bg-zinc-900' 
+                                ? 'bubble-user rounded-[22px] rounded-tr-sm bg-blue-600' 
                                 : 'bubble-coach rounded-[22px] rounded-tl-sm'
                             }">
                                 <div class="markdown-body ${!isUser && !isActionable ? 'loading-dots' : ''}">

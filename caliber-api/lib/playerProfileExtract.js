@@ -22,6 +22,66 @@ function pickLineAfterNumber(text, num) {
   return m ? m[1].trim().replace(/^(性别|身高|体重|其它拍类[^\\n]*|习惯的打法|打法)\\s*[:：]\\s*/i, '').trim() : '';
 }
 
+/** 整句短文本若误当「称呼」会污染档案；与 extractPreferredName 的兜底规则配套 */
+const SOLO_NAME_DENYLIST = new Set(
+  [
+    '男',
+    '女',
+    '好的',
+    '谢谢',
+    '嗯',
+    '是',
+    '否',
+    'ok',
+    'OK',
+    'Hi',
+    'hi',
+    '哈喽',
+    '在吗',
+    '有人吗',
+    '测试',
+    '试试',
+    '试试看',
+    '试一下',
+    '呵呵',
+    '哈哈',
+    '嘿嘿',
+    '嗯嗯',
+    '好吧',
+    '算了',
+    '随便',
+    '无聊',
+    '收到',
+    '是的',
+    '不是',
+    '可以',
+    '不行',
+    '没有',
+    '有了',
+    '明天',
+    '今天',
+    '教练',
+    '你好',
+    '您好',
+    'test',
+  ].map((s) => s.toLowerCase()),
+);
+
+function looksLikeNonNameSoloPhrase(raw) {
+  const x = String(raw || '').trim();
+  if (!x) return true;
+  if (SOLO_NAME_DENYLIST.has(x.toLowerCase())) return true;
+  // 叠字双字（哈哈、试试）
+  if (x.length === 2 && /^(.)\1$/u.test(x)) return true;
+  // 明显粗口、测试口吻或戏谑子串（整句短且无「请叫我」等显式标记时一律不当名字）
+  if (/屁|屎|傻|滚|操|艹|卧槽|垃圾|测试一下|试一下|放个屁|扯淡|胡说|无聊|不搞|搞一下|玩一下|来一下/i.test(x)) return true;
+  // 句末语气词结尾，多半不是自称姓名
+  if (/吗|呢|吧|啊|呀|哦|唉|哼|嘛[？！?!]*$/u.test(x)) return true;
+  // 常见英文闲聊（纯字母短串分支里也会用到）
+  if (/^(hi|ok|no|yes|hey|why|lol|test|cool|nice|help|pls|please|thanks|hello|bye|wow|wtf)$/i.test(x)) return true;
+  return false;
+}
+
 /**
  * @param {string} text
  * @param {Record<string, string>} prev
@@ -59,9 +119,21 @@ function extractPreferredName(t, prevName) {
     }
   }
 
+  // 无「请叫我 / 名字：」等显式标记时，不再把任意 2～12 字整句当称呼（易把「试试」「教练放个屁」写入档案）。
+  // 仅接受：2～4 个汉字（常见「名」长度），或 2～15 个纯英文字母；且须通过 looksLikeNonNameSoloPhrase。
   if (!name) {
-    const solo = t.match(/^([^\s，。\n]{2,12})$/);
-    if (solo && !/^(男|女|好的|谢谢|嗯|是|否|ok)$/i.test(solo[1])) name = solo[1].trim();
+    const soloZh = t.match(/^([\u4e00-\u9fff]{2,4})$/u);
+    if (soloZh) {
+      const cand = soloZh[1].trim();
+      if (!looksLikeNonNameSoloPhrase(cand)) name = cand;
+    }
+  }
+  if (!name) {
+    const soloEn = t.match(/^([a-zA-Z]{2,15})$/);
+    if (soloEn) {
+      const cand = soloEn[1].trim();
+      if (!looksLikeNonNameSoloPhrase(cand)) name = cand;
+    }
   }
 
   if (!name) return null;

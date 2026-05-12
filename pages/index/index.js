@@ -108,7 +108,7 @@ const COACH_TYPE_CHOICES = [
   { id: 'hum', serverZh: '幽默型', labelKey: 'coachHumLabel', descKey: 'coachHumDesc' },
   { id: 'warm', serverZh: '亲和型', labelKey: 'coachWarmLabel', descKey: 'coachWarmDesc' },
 ];
-const USER_BUBBLE_BG = '#1a1a1a';
+const USER_BUBBLE_BG = '#2f54eb';
 const COACH_BUBBLE_BG = '#ffffff';
 
 /**
