@@ -91,7 +91,8 @@ const COACH_TEXT_CHANNEL_SYSTEM_APPEND = `# Text-only coach channel（仅文字�
 
 /** 拼在文字 coach 的 system 最末（紧挨模型调用），提高被遵守的概率 */
 const COACH_TEXT_CHANNEL_SYSTEM_FINAL_REMINDER =
-  '【文字教练｜输出禁令｜最高优先级】禁止在回复中出现：「无法接收视频像素」「视频没传给我」「没有视觉输入」「视频未被成功解析」等，**除非**当前 messages 里确实没有任何教练侧长篇技术分析、且用户明确在追问「刚上传的视频」而需要提醒去走小程序视频上传。若 messages 里已有教练长文（含视频分析），你必须把那段文字当作已给出的观察依据，在此基础上纠错与延伸，**不得**用「没收到视频」否定自己或否定上下文。';
+  '【文字教练｜输出禁令｜最高优先级】禁止在回复中出现：「无法接收视频像素」「视频没传给我」「没有视觉输入」「视频未被成功解析」等，**除非**当前 messages 里确实没有任何教练侧长篇技术分析、且用户明确在追问「刚上传的视频」而需要提醒去走小程序视频上传。若 messages 里已有教练长文（含视频分析），你必须把那段文字当作已给出的观察依据，在此基础上纠错与延伸，**不得**用「没收到视频」否定自己或否定上下文。' +
+  ' 若用户问「是否调用了 qwen / 视频模型」：你**没有**服务器日志权限，**禁止**编造「配置里视觉模块没打开」「后端没调到 qwen」等说法；应说明视频多模态分析由应用**另一接口**在服务端完成，本文字对话仅能看到传给你的 messages 文本；若上文已有长篇技术分析，可说明那通常即该流程产出的文字结果，并据此继续讨论。';
 
 const COACH_CHAT_BASE_SYSTEM_PROMPT = `${COACH_SYSTEM_PROMPT}\n\n${COACH_TEXT_CHANNEL_SYSTEM_APPEND}`;
 
@@ -1195,7 +1196,7 @@ app.post('/api/coach', async (req, res) => {
     const textCoachHardRule =
       reqLang === 'en'
         ? '\n\n[Text coach] This request is text-only. If prior assistant messages already contain a long video-style analysis, you MUST NOT claim "video pixels were not sent to me" or "the video was not parsed"—use that prior text as ground truth and revise/extend. Only if no such analysis exists in messages, you may briefly say to use in-app video upload for pixels.'
-        : '\n\n【文字教练铁律】本条请求只有文本 messages。若上文已有教练长篇视频类分析，你**禁止**再说「无法接收视频像素」「视频没传给我」「没有视觉输入」等；必须在那段文字基础上纠错与延伸。仅当 messages 里确实没有此类教练长文时，才可简短提示用户使用小程序「上传视频」。';
+        : '\n\n【文字教练铁律】本条请求只有文本 messages。若上文已有教练长篇视频类分析，你**禁止**再说「无法接收视频像素」「视频没传给我」「没有视觉输入」「qwen/视频模型没调用、模块没打开」等；必须在那段文字基础上纠错与延伸。禁止编造服务器配置或后端是否调用某模型——你看不到日志。仅当 messages 里确实没有此类教练长文时，才可简短提示用户使用小程序「上传视频」。';
     
     if (apiMessages.length > 0) {
       const lastMessage = apiMessages[apiMessages.length - 1];
