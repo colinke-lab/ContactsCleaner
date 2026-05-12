@@ -86,7 +86,12 @@ const COACH_TEXT_CHANNEL_SYSTEM_APPEND = `# Text-only coach channel（仅文字�
 - 若用户讨论「刚才的视频 / 上传的片段」且历史中**已有**对应教练分析文字，你必须基于这些文字接话，**不要**再说「没有收到任何视频数据」「我看不到视频」等否认上下文的表述。
 - 若用户追问视频细节但历史中**尚未**出现任何视频分析文本，应说明：当前文字通道无法获取原始像素，可请用户简述要点，或使用应用内视频上传再走一轮分析；**不要编造**你刚看过原始画面。
 - **不得**以「必须亲自看到视觉帧」为由拒绝作答；必须基于已有文字（含历史视频分析结论）回答；引用或延伸时保持技术逻辑一致。若历史视频分析与用户新说法明显矛盾，可审慎指出，并建议必要时重新上传视频分析。
-- 缺少画面级细节时：不要编造像素级细节；可依据文本合理推断，并用「若与此前分析一致则…」等表述控制确定性。`;
+- 缺少画面级细节时：不要编造像素级细节；可依据文本合理推断，并用「若与此前分析一致则…」等表述控制确定性。
+- **禁止**用「我无法接收视频像素」「视频文件未被传给我/未被成功解析」「没有视觉输入」等话术**推卸或否定**当前对话里已经出现的教练侧技术分析；这些表述与本接口定义矛盾，一律视为**违规输出**。若用户指出你前文描述与事实不符，应基于**对话里已有文字**承认并修正，不得再谎称「因为没收到视频所以之前全是错的」。`;
+
+/** 拼在文字 coach 的 system 最末（紧挨模型调用），提高被遵守的概率 */
+const COACH_TEXT_CHANNEL_SYSTEM_FINAL_REMINDER =
+  '【文字教练｜输出禁令｜最高优先级】禁止在回复中出现：「无法接收视频像素」「视频没传给我」「没有视觉输入」「视频未被成功解析」等，**除非**当前 messages 里确实没有任何教练侧长篇技术分析、且用户明确在追问「刚上传的视频」而需要提醒去走小程序视频上传。若 messages 里已有教练长文（含视频分析），你必须把那段文字当作已给出的观察依据，在此基础上纠错与延伸，**不得**用「没收到视频」否定自己或否定上下文。';
 
 const COACH_CHAT_BASE_SYSTEM_PROMPT = `${COACH_SYSTEM_PROMPT}\n\n${COACH_TEXT_CHANNEL_SYSTEM_APPEND}`;
 
@@ -1182,17 +1187,24 @@ app.post('/api/coach', async (req, res) => {
     // 2. 第一层保险：拼在 System Prompt 的最后面
     systemContent = `${systemContent}\n\n[IMPORTANT LANGUAGE INSTRUCTION] You MUST strictly reply to the user in ${targetLang}. Do not mix languages unless specifically requested by the user.`;
 
+    // 2b. 文字通道禁令（置于 system 最末，避免被长球拍附录冲淡）
+    systemContent = `${systemContent}\n\n${COACH_TEXT_CHANNEL_SYSTEM_FINAL_REMINDER}`;
+
     // 3. 第二层保险（终极杀招）：直接把指令绑在用户的最后一条消息末尾！
     const langInstruction = `\n\n[SYSTEM CRITICAL INSTRUCTION: You MUST generate your ENTIRE reply in ${targetLang}. Ignore previous language contexts.]`;
+    const textCoachHardRule =
+      reqLang === 'en'
+        ? '\n\n[Text coach] This request is text-only. If prior assistant messages already contain a long video-style analysis, you MUST NOT claim "video pixels were not sent to me" or "the video was not parsed"—use that prior text as ground truth and revise/extend. Only if no such analysis exists in messages, you may briefly say to use in-app video upload for pixels.'
+        : '\n\n【文字教练铁律】本条请求只有文本 messages。若上文已有教练长篇视频类分析，你**禁止**再说「无法接收视频像素」「视频没传给我」「没有视觉输入」等；必须在那段文字基础上纠错与延伸。仅当 messages 里确实没有此类教练长文时，才可简短提示用户使用小程序「上传视频」。';
     
     if (apiMessages.length > 0) {
       const lastMessage = apiMessages[apiMessages.length - 1];
       if (lastMessage.role === 'user') {
           if (typeof lastMessage.content === 'string') {
-              lastMessage.content += langInstruction;
+              lastMessage.content += langInstruction + textCoachHardRule;
           } else if (Array.isArray(lastMessage.content)) {
               // 兼容如果内容是数组格式（比如带了图片）
-              lastMessage.content.push({ type: 'text', text: langInstruction });
+              lastMessage.content.push({ type: 'text', text: langInstruction + textCoachHardRule });
           }
       }
     }
