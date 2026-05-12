@@ -15,9 +15,9 @@ ffmpeg.setFfmpegPath(ffmpegPath);
  * 从视频中均匀截取若干帧到 framesDir（JPEG）。
  * @param {string} videoPath
  * @param {string} framesDir
- * @param {number} [count=8]
+ * @param {number} [count=16]
  */
-function extractFrames(videoPath, framesDir, count = 8) {
+function extractFrames(videoPath, framesDir, count = 16) {
   return new Promise((resolve, reject) => {
     fs.mkdirSync(framesDir, { recursive: true });
     ffmpeg(videoPath)
@@ -58,7 +58,7 @@ function getVideoDurationSeconds(videoPath) {
  * @param {number} [max=8]
  * @returns {Promise<string[]>} data:image/jpeg;base64,... 列表
  */
-async function readFrameDataUrls(framesDir, max = 8) {
+async function readFrameDataUrls(framesDir, max = 16) {
   let names;
   try {
     names = await fsp.readdir(framesDir);

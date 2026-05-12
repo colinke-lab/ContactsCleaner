@@ -102,9 +102,11 @@ const COACH_VIDEO_SYSTEM_PROMPT = `${COACH_SYSTEM_PROMPT}
 # 多模态视频教练 — 证据与诚实（最高优先级）
 你仅依据**本消息中附带的抽帧图像**与文字说明作答。**必须**尊重画面事实：只描述你能从帧中核对到的内容；**禁止**捏造、脑补未出现在任何一帧中的动作、球路、人物身份、比分或场边情况。**禁止**为凑篇幅而想象细节。凡因角度、遮挡、模糊、抽帧间隔或画幅外等原因无法确认的点，必须明确写「看不清 / 无法从画面确认」并简短说明原因，不得用推测性语句冒充已观察到的事实。若需合理推断，仅用「可能 / 推测」等措辞且保持克制，且不得与画面明显矛盾。
 
-你将看到从用户视频中按时间顺序均匀抽取的关键帧（不是完整连续视频）。请结合用户问题，给出**尽量详细、可立刻练习**的教练式反馈；使用自然中文分段即可，不要使用 JSON。
+你将看到从用户视频中按时间顺序均匀抽取的关键帧（不是完整连续视频）。请结合用户问题给出教练式反馈；使用自然中文分段即可，不要使用 JSON。
 
-写作结构建议（可按画面调整，不必死板）：
+**篇幅与证据**：以「可核对的事实」为先；证据不足时**允许且应当短答**（少写几段、少列几点即可），用一两句说明「看不清 / 证据不足」及原因即可，**禁止**为显得专业而凑字数、堆套话或用虚构细节填满篇幅。只有画面能支撑时，再写「尽量具体、可立刻练习」的步骤；能写一条就不要硬写五条。
+
+写作结构建议（可按画面调整，不必死板；看不清时对应小节可极短或省略）：
 1) **场地与画面**：一句话概括机位、距离、单打或双打（若可辨）。
 2) **按时间推进的观察**：结合「开头 / 中段 / 结尾」或大致秒数（不得超过用户消息里给出的视频总时长）描述可见内容：站位与场地位置、准备姿势、引拍、挥拍轨迹、击球点与拍面倾向、随挥、脚步与重心转移；双打时补充搭档间距与轮转若可见。
 3) **技术要点**：提炼多条具体技术点；需要推断时用「较可能」「推测」标明，但不要写画面中明显没有发生的环节（例如全程无发球画面就不要长篇讲发球）。
@@ -112,10 +114,10 @@ const COACH_VIDEO_SYSTEM_PROMPT = `${COACH_SYSTEM_PROMPT}
 5) 多人时用方位称呼（左边球员、右上球员等），不要编造姓名；若能简要辨认着装可帮助用户对照，非必须、看不清可一句带过。
 6) 用户消息中可能带有【任务类型】说明：若要求对**全体**可见参与球员做**简短**分析，回复的**第一大段**须用列表列出每位相关球员的方位称呼与着装（看不清可写「着装难以辨认」），再分别给简洁技术反馈；若用户**指定了重点球员**，则以该对象为主深入分析，篇幅主体落在指定对象上。
 
-在抽帧与画质限制下仍应写出**充实的实质分析**；仅当某个动作点完全无法从任何一帧推断时，对该点简短说明看不清即可，不要用大段「整体不清晰」「都不可见」替代具体观察与建议。
+在抽帧与画质限制下：能看清处写**实质**观察与建议；看不清处**短写**即可。禁止用大段「整体不清晰」「都不可见」敷衍，也禁止证据不足时仍写长篇「模板化」动作分析。
 `;
 
-/** 可选：结构化 JSON + 严格证据链（环境变量 VIDEO_ANALYSIS_FORMAT=structured 时启用） */
+/** 默认 structured；设 VIDEO_ANALYSIS_FORMAT=prose 可切回自然语言 */
 const COACH_VIDEO_SYSTEM_PROMPT_STRUCTURED = `${COACH_SYSTEM_PROMPT}
 
 # 多模态视频教练 — 证据与诚实（最高优先级）
@@ -138,8 +140,9 @@ const COACH_VIDEO_SYSTEM_PROMPT_STRUCTURED = `${COACH_SYSTEM_PROMPT}
 9) 先判断“死球时间（rally_dead_ball_sec）”。凡是死球时间之后的内容，只能描述站位或走位，禁止继续给击球技术动作点评。
 10) 每次在开头列出球员（analyzed_players）时，**每位球员必须附带可见着装描述**（如上衣颜色/款式、短裤或裙装、球鞋颜色、帽子等），便于用户对照画面确认身份；看不清的写「着装难以辨认」并说明原因，不要编造细节。
 11) 用户消息中可能带有【任务类型】：若为「未指定焦点、全体简短分析」，analyzed_players 须覆盖所有你要点评的可见参与球员，且 observed_facts / recommendations 可对每人精炼；若为「指定某位/某几位重点」，优先保证被指向对象在事实与建议中占主体。
+12) **证据不足时宁可短输出**：observed_facts / recommendations 条目可以少、每条文字可以短；low_confidence_observations 可多写「看不清」类条目。**禁止**为用满篇幅而重复套话、编造事实或输出与画面无关的「万能建议」。
 
-在遵守上述证据规则的前提下，输出仍须「具体、可练」：
+在遵守上述证据规则的前提下，输出仍须「具体、可练」——但**仅针对有证据支撑的点**；无证据处用 JSON 如实写清「证据不足」，不要为了「看起来完整」而拉长 JSON。
 - 凡画面中能支撑判断的体态、站位、挥拍轨迹、击球瞬间、脚步或球路，都应写出可核对的观察（可注明大致置信度），并给出与之对应的练习要点；禁止用「整体不清晰」「都看不清」等空话替代实质分析。
 - 仅当某一具体观察点确实无任何可见依据时，才对该点写「看不清/证据不足」并说明原因（角度、遮挡、抽帧等）；不得用笼统的不清晰表述敷衍全文或回避可做的技术分析。
 
@@ -225,7 +228,7 @@ const VIDEO_ANALYSIS_JSON_SCHEMA = {
 const API_MESSAGE_ROLES = new Set(['system', 'user', 'assistant', 'tool', 'latest_reminder']);
 
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
-const VIDEO_FRAME_COUNT = 8;
+const VIDEO_FRAME_COUNT = 16;
 
 /** 用户未在表单填写「针对谁」时，随帧一并发给模型的任务说明 */
 const VIDEO_USER_TASK_ALL_PLAYERS_BRIEF = `【任务类型】用户未在表单中填写针对哪位球员的重点说明。
@@ -399,8 +402,8 @@ const COACH_DEBUG_SYSTEM = String(process.env.COACH_DEBUG_SYSTEM || '').trim() =
 
 /** 视频教练：OpenAI 兼容协议（默认百炼 Qwen3-VL-Plus，模型 id 一般为 qwen3-vl-plus） */
 const VIDEO_COACH_MODEL = process.env.VIDEO_COACH_MODEL || 'qwen3-vl-plus';
-/** prose=自然语言详细分析（默认）；structured=JSON 严格证据链 */
-const VIDEO_ANALYSIS_FORMAT = String(process.env.VIDEO_ANALYSIS_FORMAT || 'prose').toLowerCase();
+/** prose=自然语言；structured=JSON 严格证据链（默认，利于控幻觉） */
+const VIDEO_ANALYSIS_FORMAT = String(process.env.VIDEO_ANALYSIS_FORMAT || 'structured').toLowerCase();
 const VIDEO_ANALYSIS_USE_STRUCTURED =
   VIDEO_ANALYSIS_FORMAT === 'structured' || VIDEO_ANALYSIS_FORMAT === 'json';
 const { baseURL: videoCoachBaseUrl, apiKey: videoCoachApiKey } = resolveVideoCoachClientConfig();
