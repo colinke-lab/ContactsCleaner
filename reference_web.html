@@ -234,6 +234,7 @@
     <div id="video-modal" class="hidden fixed inset-0 z-[62] flex items-center justify-center bg-black/40 backdrop-blur-sm px-4">
         <div class="bg-white rounded-3xl w-full max-w-sm p-6 shadow-2xl flex flex-col scale-in">
             <h3 class="font-bold text-lg mb-2 text-left" data-i18n="uploadTitle">上传视频并分析</h3>
+            <p class="text-xs text-slate-500 mb-2 text-left leading-relaxed font-medium" data-i18n="uploadSizeLimit">单个视频不超过 50MB；超过请重新选择文件。</p>
             <p class="text-xs text-slate-400 mb-4 text-left leading-relaxed" data-i18n="uploadDesc">可不填：不填时教练会对画面中全体可见球员做较短点评。</p>
             <textarea id="video-note" rows="3" class="w-full bg-slate-50 border border-slate-100 rounded-2xl p-4 text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 resize-none mb-6" data-i18n-placeholder="videoPlaceholder" placeholder="选填：说明想重点分析哪位球员"></textarea>
             <div class="flex space-x-3">
@@ -256,19 +257,25 @@
             }
             const { protocol, hostname, port } = window.location;
             if (!hostname) return 'http://127.0.0.1:3000';
+            const host = hostname.toLowerCase();
+            const isCalibersports =
+                host === 'calibersports.cn' || host === 'www.calibersports.cn' || host.endsWith('.calibersports.cn');
             const httpsDefault = protocol === 'https:' && (!port || port === '443');
             const http8081 = protocol === 'http:' && port === '8081';
-            if (httpsDefault || http8081 || port === '8081') {
+            if (isCalibersports || httpsDefault || http8081 || port === '8081') {
                 return `${protocol}//${hostname}${port ? ':' + port : ''}`.replace(/\/+$/, '');
             }
             return `${protocol}//${hostname}:3000`;
         }
         const SERVER_URL = resolveCaliberApiBase();
+        const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
         
         const i18n = {
             zh: {
                 title: "对话", coachIntro: "你好！我是 Caliber 专属教练。请发送你的动作视频，或直接向我提问。",
-                uploadTitle: "上传视频并分析", uploadDesc: "可不填：不填时教练会对画面中全体可见球员做较短点评。",
+                uploadTitle: "上传视频并分析",
+                uploadSizeLimit: "单个视频不超过 50MB；超过请重新选择文件。",
+                uploadDesc: "可不填：不填时教练会对画面中全体可见球员做较短点评。",
                 videoPlaceholder: "选填：说明想重点分析哪位球员", cancel: "取消", startAnalysis: "开始分析",
                 inputPlaceholder: "描述你的打法痛点…", btnSend: "", analyzing: "分析中…", videoAnalyzing: "正在分析视频…",
                 coachNoResponse: "教练暂无回应", networkError: "网络异常", uploadFailed: "上传失败",
@@ -290,11 +297,18 @@
                 btnSwitchUser: "换用户", loginEmpty: "请输入用户名。", loginTooLong: "用户名请勿超过 48 个字符。",
                 loginLoadFailed: "加载失败，请检查网络或稍后重试。",
                 loginLoadFailedHint: "若用 https 打开本页，请确保本站已配置 /api 反代到后端；勿再直连 http:3000。",
-                loginHashFailed: "无法生成用户标识，请换浏览器或缩短用户名。"
+                loginHashFailed: "无法生成用户标识，请换浏览器或缩短用户名。",
+                videoTooLargeTitle: "视频过大",
+                videoTooLargeDetail: "该视频超过 50MB，无法上传。请重新选择较小的视频文件。",
+                toastCopied: "已复制",
+                toastCopyFail: "复制失败",
+                langSwitchButton: "EN"
             },
             en: {
                 title: "Chat", coachIntro: "Hi! I'm Caliber Coach. Send a video or ask a question.",
-                uploadTitle: "Upload Video", uploadDesc: "Optional: Coach will analyze visible players.",
+                uploadTitle: "Upload Video",
+                uploadSizeLimit: "Max 50MB per video. Please pick a smaller file if over the limit.",
+                uploadDesc: "Optional: Coach will analyze visible players.",
                 videoPlaceholder: "Optional: Focus on...", cancel: "Cancel", startAnalysis: "Analyze",
                 inputPlaceholder: "Describe pain points...", btnSend: "", analyzing: "Analyzing...", videoAnalyzing: "Analyzing video...",
                 coachNoResponse: "No response.", networkError: "Network error.", uploadFailed: "Failed.",
@@ -316,11 +330,62 @@
                 btnSwitchUser: "Switch", loginEmpty: "Please enter a display name.", loginTooLong: "Max 48 characters.",
                 loginLoadFailed: "Load failed. Check network.",
                 loginLoadFailedHint: "If this page is https, /api must be reverse-proxied to the Node backend.",
-                loginHashFailed: "Could not derive user id."
+                loginHashFailed: "Could not derive user id.",
+                videoTooLargeTitle: "Video too large",
+                videoTooLargeDetail: "This video is over 50MB and cannot be uploaded. Please choose a smaller file.",
+                toastCopied: "Copied",
+                toastCopyFail: "Failed to copy",
+                langSwitchButton: "中"
             }
         };
 
-        let currentLang = localStorage.getItem('caliber_lang') || 'zh';
+        function detectSystemLang() {
+            const lang = (navigator.language || navigator.userLanguage || '').toLowerCase();
+            if (lang.startsWith('en')) return 'en';
+            return 'zh';
+        }
+
+        function readCaliberLang() {
+            try {
+                const stored = localStorage.getItem('caliber_lang');
+                if (stored && i18n[stored]) return stored;
+            } catch (_) {}
+            return detectSystemLang();
+        }
+
+        const INTAKE_COACH_PROMPT_ZH =
+            '你好，请问怎么称呼你？为了教练能更有针对性的提供指导和反馈，请提供以下个人信息：1. 性别，2. 身高，3. 体重，4. 其它拍类运动水平（如，网球 4.0），5. 习惯的打法（进攻，防守，底线，上网，均衡全面）。';
+        const INTAKE_COACH_PROMPT_EN =
+            'Hi! What should I call you? To tailor coaching and feedback, please share: 1) gender, 2) height, 3) weight, 4) other racket sports and your level (e.g. tennis 4.0), 5) your usual playing style (aggressive, defensive, baseline, net play, or balanced all-court).';
+
+        function isIntakePromptContent(content) {
+            return (
+                typeof content === 'string' &&
+                (content.includes('请问怎么称呼你') || content.includes('What should I call you'))
+            );
+        }
+
+        function localizeCoachThreadContent(content, lang) {
+            if (!content || typeof content !== 'string') return content;
+            const L = i18n[lang] || i18n.zh;
+            if (content === i18n.zh.coachIntro || content === i18n.en.coachIntro) return L.coachIntro;
+            if (isIntakePromptContent(content)) {
+                return lang === 'en' ? INTAKE_COACH_PROMPT_EN : INTAKE_COACH_PROMPT_ZH;
+            }
+            const alt = lang === 'zh' ? 'en' : 'zh';
+            const Lalt = i18n[alt];
+            if (content === Lalt.analyzing) return L.analyzing;
+            if (content === Lalt.videoAnalyzing) return L.videoAnalyzing;
+            if (content === Lalt.coachNoResponse) return L.coachNoResponse;
+            if (content === Lalt.networkError) return L.networkError;
+            if (content === Lalt.uploadFailed) return L.uploadFailed;
+            const oldPrefix = `【${Lalt.quotePrefix}】`;
+            const newPrefix = `【${L.quotePrefix}】`;
+            if (content.includes(oldPrefix)) return content.split(oldPrefix).join(newPrefix);
+            return content;
+        }
+
+        let currentLang = readCaliberLang();
         if (!i18n[currentLang]) currentLang = 'zh';
         let COACH_WELCOME_INTRO = i18n[currentLang].coachIntro;
         const COACH_LOADING_CONTENT = new Set(['分析中…', '正在分析视频…', 'Analyzing...', 'Analyzing video...']);
@@ -548,6 +613,7 @@
                 await loadMemoryThread();
                 document.getElementById('login-modal')?.classList.add('hidden');
                 document.getElementById('app-shell')?.classList.remove('hidden');
+                applyLanguage();
                 setLoginBusy(false);
             } catch (e) {
                 console.error(e);
@@ -609,7 +675,7 @@
                 const prev = quoteLabel.previousElementSibling;
                 if (prev) prev.innerText = L.quotePrefix;
             }
-            const langLabel = currentLang === 'zh' ? 'EN' : '中';
+            const langLabel = i18n[currentLang].langSwitchButton || (currentLang === 'zh' ? 'EN' : '中');
             const lb = document.getElementById('lang-btn');
             if (lb) lb.innerText = langLabel;
             const lbl = document.getElementById('lang-btn-login');
@@ -620,22 +686,12 @@
         }
 
         function toggleLang() {
-            const oldLang = currentLang;
             currentLang = currentLang === 'zh' ? 'en' : 'zh';
             localStorage.setItem('caliber_lang', currentLang);
             applyLanguage();
 
-            messages.forEach(msg => {
-                if (msg.content === i18n[oldLang].coachIntro) msg.content = i18n[currentLang].coachIntro;
-                else if (msg.content === i18n[oldLang].analyzing) msg.content = i18n[currentLang].analyzing;
-                else if (msg.content === i18n[oldLang].videoAnalyzing) msg.content = i18n[currentLang].videoAnalyzing;
-                else if (msg.content === i18n[oldLang].coachNoResponse) msg.content = i18n[currentLang].coachNoResponse;
-                else if (msg.content === i18n[oldLang].networkError) msg.content = i18n[currentLang].networkError;
-                else if (msg.content === i18n[oldLang].uploadFailed) msg.content = i18n[currentLang].uploadFailed;
-                
-                if (msg.content.includes(`【${i18n[oldLang].quotePrefix}】`)) {
-                    msg.content = msg.content.replace(`【${i18n[oldLang].quotePrefix}】`, `【${i18n[currentLang].quotePrefix}】`);
-                }
+            messages.forEach((msg) => {
+                msg.content = localizeCoachThreadContent(msg.content, currentLang);
             });
             renderAll();
         }
@@ -659,22 +715,27 @@
                 needsCoachTypeSelection = !soulReady;
             }
 
+            let threadLocalized = false;
             let nextMsgs = (data.messages || [])
                 .filter(m => m.content && m.content.trim() !== '' && m.content !== i18n.zh.coachIntro && m.content !== i18n.en.coachIntro)
-                .map((m, i) => ({ role: m.role === 'user' ? 'user' : 'coach', content: m.content, _id: Date.now() + i }));
+                .map((m, i) => {
+                    const localized = localizeCoachThreadContent(m.content, currentLang);
+                    if (localized !== m.content) threadLocalized = true;
+                    return {
+                        role: m.role === 'user' ? 'user' : 'coach',
+                        content: localized,
+                        _id: Date.now() + i,
+                    };
+                });
 
             let intakeInjected = false;
             if (!needsCoachTypeSelection) {
-                const intake =
-                    typeof data.pendingCoachPrompt === 'string' && data.pendingCoachPrompt.trim()
-                        ? data.pendingCoachPrompt.trim()
-                        : '';
-                if (intake) {
+                const pendingIntake =
+                    typeof data.pendingCoachPrompt === 'string' && data.pendingCoachPrompt.trim();
+                if (pendingIntake) {
+                    const intake = currentLang === 'en' ? INTAKE_COACH_PROMPT_EN : INTAKE_COACH_PROMPT_ZH;
                     const hasIntake = nextMsgs.some(
-                        (m) =>
-                            m.role === 'coach' &&
-                            typeof m.content === 'string' &&
-                            (m.content.includes('请问怎么称呼你') || m.content.includes('What should I call you')),
+                        (m) => m.role === 'coach' && typeof m.content === 'string' && isIntakePromptContent(m.content),
                     );
                     if (!hasIntake) {
                         nextMsgs = [{ role: 'coach', content: intake, _id: Date.now() - 400000 }, ...nextMsgs];
@@ -685,7 +746,7 @@
 
             messages = nextMsgs;
             renderAll();
-            if (intakeInjected) syncThreadToServer(messages);
+            if (intakeInjected || threadLocalized) syncThreadToServer(messages);
 
             const ctm = document.getElementById('coach-type-modal');
             if (ctm) ctm.classList.toggle('hidden', !needsCoachTypeSelection);
@@ -928,6 +989,11 @@
             }
         }
 
+        function showVideoTooLargeModal() {
+            const L = i18n[currentLang];
+            alert((L.videoTooLargeTitle || '') + '\n\n' + (L.videoTooLargeDetail || ''));
+        }
+
         function handleFileSelect(e) {
             if (!userId) {
                 e.target.value = '';
@@ -940,7 +1006,12 @@
             }
             selectedVideoFile = e.target.files[0];
             if (!selectedVideoFile) return;
-            if (selectedVideoFile.size > 50 * 1024 * 1024) { alert(currentLang === 'zh' ? '视频须小于50MB' : 'Video must be <50MB'); return; }
+            if (selectedVideoFile.size > MAX_VIDEO_BYTES) {
+                showVideoTooLargeModal();
+                e.target.value = '';
+                selectedVideoFile = null;
+                return;
+            }
             document.getElementById('video-note').value = '';
             document.getElementById('video-modal').classList.remove('hidden');
         }
@@ -955,6 +1026,11 @@
             if (isLoading || !selectedVideoFile) return;
             if (needsCoachTypeSelection) {
                 alert(i18n[currentLang].coachTypeBlocked);
+                return;
+            }
+            if (selectedVideoFile.size > MAX_VIDEO_BYTES) {
+                showVideoTooLargeModal();
+                closeVideoModal();
                 return;
             }
             const note = document.getElementById('video-note').value.trim();

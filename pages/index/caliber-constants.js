@@ -146,6 +146,44 @@ const I18N = {
   },
 };
 
+/** 与 caliber-api/lib/coachUserMemory.js 首问文案一致 */
+const INTAKE_COACH_PROMPT_ZH =
+  '你好，请问怎么称呼你？为了教练能更有针对性的提供指导和反馈，请提供以下个人信息：1. 性别，2. 身高，3. 体重，4. 其它拍类运动水平（如，网球 4.0），5. 习惯的打法（进攻，防守，底线，上网，均衡全面）。';
+
+const INTAKE_COACH_PROMPT_EN =
+  'Hi! What should I call you? To tailor coaching and feedback, please share: 1) gender, 2) height, 3) weight, 4) other racket sports and your level (e.g. tennis 4.0), 5) your usual playing style (aggressive, defensive, baseline, net play, or balanced all-court).';
+
+const INTAKE_MARKER_ZH = '请问怎么称呼你';
+const INTAKE_MARKER_EN = 'What should I call you';
+
+function isIntakePromptContent(content) {
+  return (
+    typeof content === 'string' &&
+    (content.includes(INTAKE_MARKER_ZH) || content.includes(INTAKE_MARKER_EN))
+  );
+}
+
+/** 将会话里固定话术（欢迎语、首问、加载中等）对齐到当前 UI 语言 */
+function localizeCoachThreadContent(content, lang) {
+  if (!content || typeof content !== 'string') return content;
+  const L = I18N[lang] || I18N.zh;
+  if (content === I18N.zh.coachIntro || content === I18N.en.coachIntro) return L.coachIntro;
+  if (isIntakePromptContent(content)) {
+    return lang === 'en' ? INTAKE_COACH_PROMPT_EN : INTAKE_COACH_PROMPT_ZH;
+  }
+  const alt = lang === 'zh' ? 'en' : 'zh';
+  const Lalt = I18N[alt];
+  if (content === Lalt.analyzing) return L.analyzing;
+  if (content === Lalt.videoAnalyzing) return L.videoAnalyzing;
+  if (content === Lalt.coachNoResponse) return L.coachNoResponse;
+  if (content === Lalt.networkError) return L.networkError;
+  if (content === Lalt.uploadFailed) return L.uploadFailed;
+  const oldPrefix = `【${Lalt.quotePrefix}】`;
+  const newPrefix = `【${L.quotePrefix}】`;
+  if (content.includes(oldPrefix)) return content.split(oldPrefix).join(newPrefix);
+  return content;
+}
+
 const _SM_FOOTER_ZH =
   '\n\n---\n\n## 用户对教练风格与沟通方式的偏好（可随对话增量更新）\n\n> 以下为占位；当用户表达希望如何教学、如何沟通时，将在此追加摘录。\n\n（暂无）\n';
 const _SM_FOOTER_EN =
@@ -210,5 +248,11 @@ module.exports = {
   SERVER_URL,
   MAX_VIDEO_BYTES,
   I18N,
+  INTAKE_COACH_PROMPT_ZH,
+  INTAKE_COACH_PROMPT_EN,
+  INTAKE_MARKER_ZH,
+  INTAKE_MARKER_EN,
+  isIntakePromptContent,
+  localizeCoachThreadContent,
   SOUL_MEMORY_ZH_TO_EN_RULES,
 };

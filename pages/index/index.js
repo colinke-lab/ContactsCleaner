@@ -2,6 +2,10 @@ const {
   SERVER_URL,
   MAX_VIDEO_BYTES,
   I18N,
+  INTAKE_COACH_PROMPT_ZH,
+  INTAKE_COACH_PROMPT_EN,
+  isIntakePromptContent,
+  localizeCoachThreadContent,
   SOUL_MEMORY_ZH_TO_EN_RULES,
 } = require('./caliber-constants.js');
 
@@ -576,6 +580,7 @@ Page({
       needsCoachTypeSelection = !soulReady;
     }
 
+    let threadLocalized = false;
     let nextMsgs = (data.messages || [])
       .filter(
         (m) =>
@@ -584,24 +589,28 @@ Page({
           m.content !== I18N.zh.coachIntro &&
           m.content !== I18N.en.coachIntro,
       )
-      .map((m, i) => ({
-        role: m.role === 'user' ? 'user' : 'coach',
-        content: m.content,
-        _id: Date.now() + i,
-      }));
+      .map((m, i) => {
+        const localized = localizeCoachThreadContent(m.content, currentLang);
+        if (localized !== m.content) threadLocalized = true;
+        return {
+          role: m.role === 'user' ? 'user' : 'coach',
+          content: localized,
+          _id: Date.now() + i,
+        };
+      });
 
     let intakeInjected = false;
     if (!needsCoachTypeSelection) {
-      const intake =
-        typeof data.pendingCoachPrompt === 'string' && data.pendingCoachPrompt.trim()
-          ? data.pendingCoachPrompt.trim()
-          : '';
-      if (intake) {
+      const pendingIntake =
+        typeof data.pendingCoachPrompt === 'string' && data.pendingCoachPrompt.trim();
+      if (pendingIntake) {
+        const intake =
+          currentLang === 'en' ? INTAKE_COACH_PROMPT_EN : INTAKE_COACH_PROMPT_ZH;
         const hasIntake = nextMsgs.some(
           (m) =>
             m.role === 'coach' &&
             typeof m.content === 'string' &&
-            (m.content.includes('请问怎么称呼你') || m.content.includes('What should I call you')),
+            isIntakePromptContent(m.content),
         );
         if (!hasIntake) {
           nextMsgs = [{ role: 'coach', content: intake, _id: Date.now() - 400000 }, ...nextMsgs];
@@ -623,7 +632,7 @@ Page({
       },
     );
 
-    if (intakeInjected) {
+    if (intakeInjected || threadLocalized) {
       this.syncThreadToServer(nextMsgs);
     }
   },
@@ -690,25 +699,14 @@ Page({
   },
 
   onToggleLang() {
-    const oldLang = this.data.currentLang;
-    const currentLang = oldLang === 'zh' ? 'en' : 'zh';
+    const currentLang = this.data.currentLang === 'zh' ? 'en' : 'zh';
     writeCaliberLang(currentLang);
 
-    const nextMsgs = (this.data.messages || []).map((msg) => {
-      let c = msg.content;
-      if (c === I18N[oldLang].coachIntro) c = I18N[currentLang].coachIntro;
-      else if (c === I18N[oldLang].analyzing) c = I18N[currentLang].analyzing;
-      else if (c === I18N[oldLang].videoAnalyzing) c = I18N[currentLang].videoAnalyzing;
-      else if (c === I18N[oldLang].coachNoResponse) c = I18N[currentLang].coachNoResponse;
-      else if (c === I18N[oldLang].networkError) c = I18N[currentLang].networkError;
-      else if (c === I18N[oldLang].uploadFailed) c = I18N[currentLang].uploadFailed;
-      const oldPrefix = `【${I18N[oldLang].quotePrefix}】`;
-      const newPrefix = `【${I18N[currentLang].quotePrefix}】`;
-      if (typeof c === 'string' && c.includes(oldPrefix)) {
-        c = c.split(oldPrefix).join(newPrefix);
-      }
-      return { role: msg.role, _id: msg._id, content: c };
-    });
+    const nextMsgs = (this.data.messages || []).map((msg) => ({
+      role: msg.role,
+      _id: msg._id,
+      content: localizeCoachThreadContent(msg.content, currentLang),
+    }));
 
     const messages = enrichMessages(nextMsgs, currentLang);
     this.setData({ currentLang, messages }, () => {

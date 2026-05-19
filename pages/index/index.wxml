@@ -98,7 +98,7 @@ module.exports.pick = pick;
     </view>
 
     <view class="coach-intro-bar">
-      <text class="coach-intro-text">{{i18n[currentLang].coachIntro}}</text>
+      <text class="coach-intro-text">{{loc.pick(i18n, currentLang, 'coachIntro')}}</text>
     </view>
 
     <scroll-view

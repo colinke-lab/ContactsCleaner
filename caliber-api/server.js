@@ -1574,9 +1574,17 @@ app.post('/api/coach/video', (req, res) => {
   });
 });
 
+/** 网页版静态资源（calibersports.cn 根路径；/api 仍由上方路由处理） */
+const WEB_PUBLIC_DIR = path.join(__dirname, 'public');
+app.use(express.static(WEB_PUBLIC_DIR, { index: 'index.html', extensions: ['html'] }));
+app.get('/', (_req, res) => {
+  res.sendFile(path.join(WEB_PUBLIC_DIR, 'index.html'));
+});
+
 // 启动服务器
 app.listen(3000, () => {
   console.log('🚀 Caliber 后端中枢已启动，监听端口 3000');
+  console.log(`   GET /  网页版 → ${WEB_PUBLIC_DIR}/index.html`);
   const _rCat = loadCaliberRacketCatalog();
   const _rN = (_rCat.series?.length || 0) + (_rCat.models?.length || 0);
   console.log(
