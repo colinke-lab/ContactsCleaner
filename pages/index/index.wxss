@@ -720,6 +720,11 @@ page {
   text-align: left;
 }
 
+.modal-video-desc--limit {
+  margin-bottom: 12rpx;
+  color: var(--slate-500);
+}
+
 .video-note {
   width: 100%;
   min-height: 160rpx;

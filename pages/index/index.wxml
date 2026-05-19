@@ -231,6 +231,7 @@ module.exports.pick = pick;
   <view wx:if="{{showVideoModal}}" class="modal-mask modal-mask--video">
     <view class="modal-card modal-card--video" catchtap="noop">
       <text class="modal-card-title modal-card-title--left">{{i18n[currentLang].uploadTitle}}</text>
+      <text class="modal-video-desc modal-video-desc--limit">{{i18n[currentLang].uploadSizeLimit}}</text>
       <text class="modal-video-desc">{{i18n[currentLang].uploadDesc}}</text>
       <textarea
         id="video-note"

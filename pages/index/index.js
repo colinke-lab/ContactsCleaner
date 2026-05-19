@@ -1,5 +1,6 @@
 const {
   SERVER_URL,
+  MAX_VIDEO_BYTES,
   I18N,
   SOUL_MEMORY_ZH_TO_EN_RULES,
 } = require('./caliber-constants.js');
@@ -44,13 +45,52 @@ function setStorageString(key, value) {
   }
 }
 
+/** 首次进入且用户未手动切换过语言时，与微信/系统语言对齐 */
+function detectSystemLang() {
+  try {
+    const info =
+      typeof wx.getAppBaseInfo === 'function' ? wx.getAppBaseInfo() : wx.getSystemInfoSync();
+    const lang = String(info.language || info.hostLanguage || '').toLowerCase();
+    if (lang.startsWith('en')) return 'en';
+    return 'zh';
+  } catch (_) {
+    return 'zh';
+  }
+}
+
 function readCaliberLang() {
-  const raw = getStorageString(STORAGE_KEY_LANG, 'zh');
-  return I18N[raw] ? raw : 'zh';
+  try {
+    const v = wx.getStorageSync(STORAGE_KEY_LANG);
+    if (v !== '' && v !== undefined && v !== null) {
+      const raw = String(v);
+      if (I18N[raw]) return raw;
+    }
+  } catch (_) {}
+  return detectSystemLang();
 }
 
 function writeCaliberLang(lang) {
   setStorageString(STORAGE_KEY_LANG, I18N[lang] ? lang : 'zh');
+}
+
+function getFileSizeBytes(filePath) {
+  return new Promise((resolve, reject) => {
+    wx.getFileInfo({
+      filePath,
+      success: (res) => resolve(Number(res.size) || 0),
+      fail: reject,
+    });
+  });
+}
+
+function showVideoTooLargeModal(lang) {
+  const L = I18N[lang] || I18N.zh;
+  wx.showModal({
+    title: L.videoTooLargeTitle,
+    content: L.videoTooLargeDetail,
+    showCancel: false,
+    confirmText: lang === 'zh' ? '知道了' : 'OK',
+  });
 }
 
 function readLastDisplayUsername() {
@@ -435,10 +475,30 @@ Page({
       i18n: I18N,
       loginUsername: readLastDisplayUsername(),
     });
+    wx.showShareMenu({
+      withShareTicket: true,
+      menus: ['shareAppMessage', 'shareTimeline'],
+    });
   },
 
   onShow() {
     this.applyScreenInsets();
+  },
+
+  onShareAppMessage() {
+    const L = I18N[this.data.currentLang] || I18N.zh;
+    return {
+      title: L.shareTitle,
+      path: '/pages/index/index',
+    };
+  },
+
+  onShareTimeline() {
+    const L = I18N[this.data.currentLang] || I18N.zh;
+    return {
+      title: L.shareTitle,
+      query: '',
+    };
   },
 
   abortActive() {
@@ -778,9 +838,8 @@ Page({
       success: (res) => {
         const f = (res.tempFiles && res.tempFiles[0]) || null;
         if (!f || !f.tempFilePath) return;
-        if (f.size > 50 * 1024 * 1024) {
-          const L = I18N[this.data.currentLang] || I18N.zh;
-          wx.showToast({ title: L.videoTooLarge, icon: 'none' });
+        if (f.size > MAX_VIDEO_BYTES) {
+          showVideoTooLargeModal(this.data.currentLang);
           return;
         }
         this.setData({
@@ -984,6 +1043,17 @@ Page({
     if (!filePath) {
       this.closeVideoModal();
       return;
+    }
+
+    try {
+      const size = await getFileSizeBytes(filePath);
+      if (size > MAX_VIDEO_BYTES) {
+        showVideoTooLargeModal(this.data.currentLang);
+        this.closeVideoModal();
+        return;
+      }
+    } catch (err) {
+      console.warn('getFileInfo fail', err);
     }
 
     const lang = this.data.currentLang;

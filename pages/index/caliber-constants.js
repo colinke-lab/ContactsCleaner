@@ -6,12 +6,16 @@
 /** 与 reference 中 `!hostname` 分支一致；真机调试请改为可访问的后端地址 */
 const SERVER_URL = 'https://www.calibersports.cn';
 
+/** 与后端 MAX_VIDEO_BYTES 一致 */
+const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+
 const I18N = {
   zh: {
     title: '对话',
     coachIntro: '你好！我是 Caliber 专属教练。请发送你的动作视频，或直接向我提问。',
     uploadTitle: '上传视频并分析',
     uploadDesc: '可不填：不填时教练会对画面中全体可见球员做较短点评。',
+    uploadSizeLimit: '单个视频不超过 50MB；超过请重新选择文件。',
     videoPlaceholder: '选填：说明想重点分析哪位球员',
     cancel: '取消',
     startAnalysis: '开始分析',
@@ -67,6 +71,9 @@ const I18N = {
     toastCopied: '已复制',
     toastCopyFail: '复制失败',
     videoTooLarge: '视频须小于 50MB',
+    videoTooLargeTitle: '视频过大',
+    videoTooLargeDetail: '该视频超过 50MB，无法上传。请重新选择较小的视频文件。',
+    shareTitle: 'Caliber 专属教练',
     /** 当前为中文界面时，语言按钮显示为「切到英文」 */
     langSwitchButton: 'EN',
   },
@@ -75,6 +82,7 @@ const I18N = {
     coachIntro: "Hi! I'm Caliber Coach. Send a video or ask a question.",
     uploadTitle: 'Upload Video',
     uploadDesc: 'Optional: Coach will analyze visible players.',
+    uploadSizeLimit: 'Max 50MB per video. Please pick a smaller file if over the limit.',
     videoPlaceholder: 'Optional: Focus on...',
     cancel: 'Cancel',
     startAnalysis: 'Analyze',
@@ -130,6 +138,9 @@ const I18N = {
     toastCopied: 'Copied',
     toastCopyFail: 'Failed to copy',
     videoTooLarge: 'Video must be under 50MB',
+    videoTooLargeTitle: 'Video too large',
+    videoTooLargeDetail: 'This video is over 50MB and cannot be uploaded. Please choose a smaller file.',
+    shareTitle: 'Caliber Coach',
     /** 当前为英文界面时，语言按钮显示为「切到中文」 */
     langSwitchButton: '中',
   },
@@ -197,6 +208,7 @@ const SOUL_MEMORY_ZH_TO_EN_RULES = [
 
 module.exports = {
   SERVER_URL,
+  MAX_VIDEO_BYTES,
   I18N,
   SOUL_MEMORY_ZH_TO_EN_RULES,
 };

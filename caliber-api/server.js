@@ -141,6 +141,7 @@ const COACH_VIDEO_SYSTEM_PROMPT_STRUCTURED = `${COACH_SYSTEM_PROMPT}
 10) 每次在开头列出球员（analyzed_players）时，**每位球员必须附带可见着装描述**（如上衣颜色/款式、短裤或裙装、球鞋颜色、帽子等），便于用户对照画面确认身份；看不清的写「着装难以辨认」并说明原因，不要编造细节。
 11) 用户消息中可能带有【任务类型】：若为「未指定焦点、全体简短分析」，analyzed_players 须覆盖所有你要点评的可见参与球员，且 observed_facts / recommendations 可对每人精炼；若为「指定某位/某几位重点」，优先保证被指向对象在事实与建议中占主体。
 12) **证据不足时宁可短输出**：observed_facts / recommendations 条目可以少、每条文字可以短；low_confidence_observations 可多写「看不清」类条目。**禁止**为用满篇幅而重复套话、编造事实或输出与画面无关的「万能建议」。
+13) **observed_facts 每条必须含非空的 observation 字段**（一两句中文即可描述画面可见现象）。不要把唯一正文只写在 evidence 里而留空 observation；不要把 observed_facts 留成空数组——只要画面上有任何可描述内容，至少输出 1 条。
 
 在遵守上述证据规则的前提下，输出仍须「具体、可练」——但**仅针对有证据支撑的点**；无证据处用 JSON 如实写清「证据不足」，不要为了「看起来完整」而拉长 JSON。
 - 凡画面中能支撑判断的体态、站位、挥拍轨迹、击球瞬间、脚步或球路，都应写出可核对的观察（可注明大致置信度），并给出与之对应的练习要点；禁止用「整体不清晰」「都看不清」等空话替代实质分析。
@@ -400,8 +401,8 @@ const COACH_DEBUG_RAG = String(process.env.COACH_DEBUG_RAG || '').trim() === '1'
 /** 设 COACH_DEBUG_SYSTEM=1：打印发给模型的 system 前 1200 字（含档案/摘要，勿长期开在共用机器） */
 const COACH_DEBUG_SYSTEM = String(process.env.COACH_DEBUG_SYSTEM || '').trim() === '1';
 
-/** 视频教练：OpenAI 兼容协议（默认百炼 Qwen3-VL-Plus，模型 id 一般为 qwen3-vl-plus） */
-const VIDEO_COACH_MODEL = process.env.VIDEO_COACH_MODEL || 'qwen3-vl-plus';
+/** 视频教练：OpenAI 兼容协议（当前默认临时试 OpenAI gpt-5.5；百炼请设 VIDEO_COACH_MODEL=qwen3-vl-plus） */
+const VIDEO_COACH_MODEL = process.env.VIDEO_COACH_MODEL || 'gpt-5.5';
 /** prose=自然语言；structured=JSON 严格证据链（默认，利于控幻觉） */
 const VIDEO_ANALYSIS_FORMAT = String(process.env.VIDEO_ANALYSIS_FORMAT || 'structured').toLowerCase();
 const VIDEO_ANALYSIS_USE_STRUCTURED =
@@ -416,6 +417,12 @@ const videoCoachClient =
         timeout: VIDEO_OPENAI_TIMEOUT_MS,
       })
     : null;
+
+if (/dashscope\.aliyuncs\.com/i.test(videoCoachBaseUrl) && /^gpt-/i.test(VIDEO_COACH_MODEL)) {
+  console.warn(
+    `⚠️ 视频模型为 ${VIDEO_COACH_MODEL} 但当前 Base 指向百炼；OpenAI 系模型请设 VIDEO_OPENAI_BASE_URL（及匹配 Key），或改 VIDEO_COACH_MODEL=qwen3-vl-plus。`,
+  );
+}
 
 /** 返回给前端的视觉通道标识（兼容 OpenAI 官方与百炼等 OpenAI-Mode 端点） */
 const VIDEO_VISION_USED_TAG = /dashscope\.aliyuncs\.com/i.test(videoCoachBaseUrl)
@@ -594,8 +601,48 @@ async function buildRagContextBlock(userQueryText) {
 
 function shortenApiErrorMessage(err) {
   if (!err || typeof err !== 'object') return String(err);
+  const parts = [];
   const m = err.error?.message ?? err.message;
-  return typeof m === 'string' ? m.slice(0, 500) : String(err);
+  if (typeof m === 'string' && m.trim()) parts.push(m.trim());
+  else parts.push(String(err));
+
+  let c = err.cause;
+  for (let depth = 0; c != null && depth < 8; depth += 1) {
+    if (c instanceof Error) {
+      const line = [c.name, c.message].filter(Boolean).join(': ').trim();
+      if (line && !parts.some((p) => p.includes(line.slice(0, 48)))) parts.push(line);
+      if (c.code && !parts.some((p) => String(p).includes(String(c.code)))) parts.push(`code=${c.code}`);
+      c = c.cause;
+    } else if (typeof c === 'object') {
+      const bits = [c.name, c.message, c.code, c.errno].filter((x) => x != null && String(x).trim());
+      const line = bits.join(' ').trim();
+      if (line && !parts.some((p) => p.includes(line.slice(0, 48)))) parts.push(line);
+      c = c.cause;
+    } else {
+      const s = String(c).trim();
+      if (s && !parts.some((p) => p.includes(s.slice(0, 32)))) parts.push(s);
+      break;
+    }
+  }
+  return parts.join(' | ').slice(0, 700);
+}
+
+/** 视频模型连接失败时，补充与「模型名/Key」无关的排查句（仍返回 200 给小程序展示） */
+function visionModelConnectionTroubleshootHint(hint, baseUrl) {
+  const h = String(hint || '');
+  if (
+    !/connection error|fetch failed|econnreset|etimedout|enotfound|econnrefused|socket hang up|network|tls|certificate|und_err/i.test(
+      h,
+    )
+  ) {
+    return '';
+  }
+  const openaiHost = /api\.openai\.com/i.test(String(baseUrl || ''));
+  return `\n\n【连接类错误说明】这通常不是「模型名写错」，而是本机到 API 的网络链路失败（防火墙、DNS、TLS、代理未生效等）。${
+    openaiHost
+      ? '当前 Base 含 api.openai.com：若服务器在大陆环境，直连常失败，请在运行 Node 的环境配置 HTTPS_PROXY（或 HTTP_PROXY），或改用国内可访问的 OpenAI 兼容网关 / 百炼（清空 VIDEO_OPENAI_BASE_URL 指向默认百炼 + VIDEO_COACH_MODEL=qwen3-vl-plus）。'
+      : '请确认服务器能访问当前 VIDEO_OPENAI_BASE_URL、本机/容器是否需 HTTPS_PROXY，以及安全组出站规则。'
+  }`;
 }
 
 /** RAG 专用：OpenAI SDK / Qdrant 错误里常只有 status=400 message=Bad Request，补充 details 便于排查 */
@@ -764,10 +811,61 @@ function normalizeAnalyzedPlayersList(list) {
   return out;
 }
 
+/**
+ * 统一 observed_facts 单项（兼容 Qwen 等把正文写在 evidence / content 或仅返回字符串的情况）。
+ * normalizeFactTimes 会丢弃 observation 为空的条目，故在此合并字段，避免「无明确事实」假阴性。
+ */
+function normalizeObservedFactEntry(raw) {
+  if (raw == null) return null;
+  if (typeof raw === 'string') {
+    const t = raw.trim();
+    if (!t) return null;
+    return {
+      actor: '可见球员',
+      observation: t,
+      time_sec_start: 0,
+      time_sec_end: 0.3,
+      evidence: '模型以字符串条目返回',
+    };
+  }
+  if (typeof raw !== 'object') return null;
+  const o = raw;
+  const obs = String(
+    o.observation ?? o.content ?? o.description ?? o.detail ?? o.text ?? o.summary ?? '',
+  ).trim();
+  const ev = String(o.evidence ?? o.proof ?? o.basis ?? o.visual_cue ?? '').trim();
+  const observation = obs || ev;
+  if (!observation) return null;
+  const actorRaw = String(o.actor ?? o.label ?? o.player ?? o.role ?? '').trim();
+  const actor = actorRaw || '可见球员';
+  let s = Number(o.time_sec_start ?? o.start_sec ?? o.t0);
+  let e = Number(o.time_sec_end ?? o.end_sec ?? o.t1);
+  if (!Number.isFinite(s)) s = Number.NaN;
+  if (!Number.isFinite(e)) e = Number.NaN;
+  return {
+    ...o,
+    actor,
+    observation,
+    evidence: ev || obs || observation,
+    time_sec_start: s,
+    time_sec_end: e,
+  };
+}
+
+function normalizeObservedFactsList(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const item of list) {
+    const n = normalizeObservedFactEntry(item);
+    if (n) out.push(n);
+  }
+  return out;
+}
+
 function coerceVideoAnalysisShape(parsed) {
   if (!parsed || typeof parsed !== 'object') return null;
   const out = { ...parsed };
-  out.observed_facts = Array.isArray(out.observed_facts) ? out.observed_facts : [];
+  out.observed_facts = normalizeObservedFactsList(Array.isArray(out.observed_facts) ? out.observed_facts : []);
   out.analyzed_players = normalizeAnalyzedPlayersList(out.analyzed_players);
   out.low_confidence_observations = Array.isArray(out.low_confidence_observations)
     ? out.low_confidence_observations
@@ -806,13 +904,28 @@ function validateStructuredAnalysis(parsed, durationSec) {
   }
   // 无可靠时长时不做「死球后截断」，否则会误删整段事实
   if (durationSec && Number.isFinite(durationSec) && durationSec > 0) {
-    const fixedDeadBall =
+    let fixedDeadBall =
       !Number.isFinite(deadBall) || deadBall < 0
         ? durationSec
         : deadBall > durationSec
         ? durationSec
         : deadBall;
-    const filteredFacts = facts.filter((f) => Number(f?.time_sec_start) <= fixedDeadBall + 0.05);
+    const maxStart = Math.max(
+      0,
+      ...facts.map((f) => {
+        const v = Number(f?.time_sec_start);
+        return Number.isFinite(v) ? v : 0;
+      }),
+    );
+    if (durationSec > 0.5 && fixedDeadBall <= 0.05 && maxStart > 0.15) {
+      fixedDeadBall = durationSec;
+      warnings.push('死球时间疑似误报为 0，已按整段视频保留事实');
+    }
+    const startForFilter = (f) => {
+      const v = Number(f?.time_sec_start);
+      return Number.isFinite(v) ? v : 0;
+    };
+    const filteredFacts = facts.filter((f) => startForFilter(f) <= fixedDeadBall + 0.05);
     if (filteredFacts.length === 0 && facts.length > 0) {
       warnings.push('按死球时间过滤会清空全部事实，已保留原事实并仅记录死球估计');
     } else if (filteredFacts.length !== facts.length) {
@@ -1450,7 +1563,7 @@ app.post('/api/coach/video', (req, res) => {
       // 小程序常把非 2xx 统一提示为「上传失败」；视频已落盘时改为 200，便于前端展示具体原因
       res.status(200).json({
         code: 'VISION_MODEL_ERROR',
-        reply: `视频已成功上传，但模型分析未完成（${hint}）。请检查：1) VIDEO_COACH_MODEL 是否与平台一致（百炼常用 qwen3-vl-plus）；2) VIDEO_DASHSCOPE_API_KEY / DASHSCOPE_API_KEY（或 OPENAI_API_KEY）与余额；3) VIDEO_OPENAI_BASE_URL（百炼兼容一般为 ${DASHSCOPE_COMPAT_VIDEO_BASE_DEFAULT}）；4) 适当增大 VIDEO_OPENAI_TIMEOUT_MS（当前 ${VIDEO_OPENAI_TIMEOUT_MS}ms）；5) 网络/代理。`,
+        reply: `视频已成功上传，但模型分析未完成（${hint}）。请检查：1) VIDEO_COACH_MODEL 是否与平台一致（OpenAI 视觉常用 gpt-5.5；百炼常用 qwen3-vl-plus）；2) VIDEO_DASHSCOPE_API_KEY / DASHSCOPE_API_KEY（或 OPENAI_API_KEY）与余额；3) VIDEO_OPENAI_BASE_URL（百炼兼容一般为 ${DASHSCOPE_COMPAT_VIDEO_BASE_DEFAULT}）；4) 适当增大 VIDEO_OPENAI_TIMEOUT_MS（当前 ${VIDEO_OPENAI_TIMEOUT_MS}ms）；5) 网络/代理。${visionModelConnectionTroubleshootHint(hint, videoCoachBaseUrl)}`,
         visionModelUsed: VIDEO_VISION_USED_TAG,
       });
     } finally {
