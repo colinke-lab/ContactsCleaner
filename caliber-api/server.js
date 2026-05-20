@@ -1574,17 +1574,32 @@ app.post('/api/coach/video', (req, res) => {
   });
 });
 
-/** 网页版静态资源（calibersports.cn 根路径；/api 仍由上方路由处理） */
+/** 网页版静态资源（/coach；/api 仍由上方路由处理） */
 const WEB_PUBLIC_DIR = path.join(__dirname, 'public');
-app.use(express.static(WEB_PUBLIC_DIR, { index: 'index.html', extensions: ['html'] }));
+const COACH_WEB_BASE = '/coach';
+const coachIndexPath = path.join(WEB_PUBLIC_DIR, 'index.html');
 app.get('/', (_req, res) => {
-  res.sendFile(path.join(WEB_PUBLIC_DIR, 'index.html'));
+  res.redirect(302, `${COACH_WEB_BASE}/`);
 });
+app.get(/^\/coach$/i, (_req, res) => {
+  res.redirect(302, `${COACH_WEB_BASE}/`);
+});
+app.use(COACH_WEB_BASE, (req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+  const sub = req.url.split('?')[0];
+  if (sub === '/' || sub === '') return res.sendFile(coachIndexPath);
+  next();
+});
+app.use(
+  COACH_WEB_BASE,
+  express.static(WEB_PUBLIC_DIR, { index: false, extensions: ['html'], redirect: false }),
+);
 
 // 启动服务器
 app.listen(3000, () => {
   console.log('🚀 Caliber 后端中枢已启动，监听端口 3000');
-  console.log(`   GET /  网页版 → ${WEB_PUBLIC_DIR}/index.html`);
+  console.log(`   GET ${COACH_WEB_BASE}/  网页版 → ${WEB_PUBLIC_DIR}/index.html`);
+  console.log(`   GET /  → 302 ${COACH_WEB_BASE}/`);
   const _rCat = loadCaliberRacketCatalog();
   const _rN = (_rCat.series?.length || 0) + (_rCat.models?.length || 0);
   console.log(
