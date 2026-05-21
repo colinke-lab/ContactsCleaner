@@ -70,15 +70,23 @@ module.exports.pick = pick;
       style="padding-top: {{headerPadTopPx}}px; padding-right: {{headerPadRightPx}}px; min-height: {{headerBarMinHeightPx}}px;"
     >
       <view class="header-left">
-        <image class="logo-mark" src="/Caliber_Logo.png" mode="aspectFit" />
-        <view class="header-titles">
-          <text class="header-title">{{i18n[currentLang].title}}</text>
-          <text wx:if="{{displayUserNameShort}}" class="header-sub">{{displayUserNameShort}}</text>
+        <view class="header-logo-wrap">
+          <image class="logo-mark" src="/Caliber_Logo.png" mode="aspectFit" />
+          <text wx:if="{{appVersion}}" class="header-version">{{appVersion}}</text>
         </view>
+      </view>
+      <view class="header-titles" style="margin-top: {{headerTitleMarginTopPx}}px;">
+        <view
+          class="header-title-line"
+          style="height: {{headerTitleLineHeightPx}}px; line-height: {{headerTitleLineHeightPx}}px;"
+        >
+          <text class="header-title">{{i18n[currentLang].title}}</text>
+        </view>
+        <text wx:if="{{displayUserNameShort}}" class="header-sub">{{displayUserNameShort}}</text>
       </view>
       <view
         class="header-actions"
-        style="margin-top: {{headerActionsMarginTopPx}}px; min-height: {{headerActionsHeightPx}}px;"
+        style="padding-top: {{headerActionsPaddingTopPx}}px; min-height: {{headerActionsHeightPx}}px;"
       >
         <view class="header-link" bindtap="onSwitchUser" hover-class="header-link--hover">
           <text>{{i18n[currentLang].btnSwitchUser}}</text>
@@ -91,7 +99,12 @@ module.exports.pick = pick;
         >
           <text>{{i18n[currentLang].personaBtn}}</text>
         </view>
-        <view class="lang-chip lang-chip--compact" bindtap="onToggleLang" hover-class="lang-chip--hover">
+        <view
+          class="lang-chip lang-chip--capsule"
+          style="height: {{headerCapsuleHeightPx}}px;"
+          bindtap="onToggleLang"
+          hover-class="lang-chip--hover"
+        >
           <text class="lang-chip-text">{{i18n[currentLang].langSwitchButton}}</text>
         </view>
       </view>
@@ -231,8 +244,6 @@ module.exports.pick = pick;
   <view wx:if="{{showVideoModal}}" class="modal-mask modal-mask--video">
     <view class="modal-card modal-card--video" catchtap="noop">
       <text class="modal-card-title modal-card-title--left">{{i18n[currentLang].uploadTitle}}</text>
-      <text class="modal-video-desc modal-video-desc--limit">{{i18n[currentLang].uploadSizeLimit}}</text>
-      <text class="modal-video-desc">{{i18n[currentLang].uploadDesc}}</text>
       <textarea
         id="video-note"
         class="video-note"
@@ -242,6 +253,7 @@ module.exports.pick = pick;
         bindinput="onVideoNoteInput"
         auto-height
       />
+      <text class="modal-video-desc modal-video-desc--below">{{i18n[currentLang].uploadDesc}}</text>
       <view class="video-actions">
         <button class="btn-secondary-half" bindtap="closeVideoModal" hover-class="btn-secondary-half--hover">
           <text>{{i18n[currentLang].cancel}}</text>

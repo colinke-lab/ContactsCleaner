@@ -102,6 +102,15 @@ page {
   padding: 8rpx 24rpx;
 }
 
+.lang-chip--capsule {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 24rpx;
+  min-height: 0;
+}
+
 .lang-chip--hover {
   background-color: #eff6ff;
 }
@@ -220,7 +229,6 @@ page {
   flex-shrink: 0;
   display: flex;
   justify-content: space-between;
-  /* 顶对齐：右侧按钮单独用 margin-top 与胶囊对齐，不与左侧 Logo 绑一条垂直中线 */
   align-items: flex-start;
   padding-bottom: 0;
   padding-left: 32rpx;
@@ -233,13 +241,18 @@ page {
 
 .header-left {
   display: flex;
-  align-items: center;
-  gap: 16rpx;
-  min-width: 0;
-  flex: 1;
+  align-items: flex-start;
+  flex-shrink: 0;
 }
 
 /* 在 144rpx 基础上缩小 20% → 115rpx */
+.header-logo-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex-shrink: 0;
+}
+
 .logo-mark {
   width: 115rpx;
   height: 115rpx;
@@ -248,14 +261,32 @@ page {
   display: block;
 }
 
+.header-version {
+  font-size: 18rpx;
+  color: var(--slate-400);
+  line-height: 1;
+  margin-top: -2rpx;
+  letter-spacing: 0.02em;
+}
+
+/* margin-top 对齐胶囊上沿 + 微调；用户名在「对话」下方 */
 .header-titles {
+  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 4rpx;
+  margin-left: 16rpx;
+  box-sizing: border-box;
+}
+
+.header-title-line {
+  overflow: hidden;
+  box-sizing: border-box;
 }
 
 .header-title {
+  display: block;
   font-size: 34rpx;
   font-weight: 700;
   color: var(--slate-900);
@@ -716,20 +747,19 @@ page {
   font-size: 24rpx;
   color: var(--slate-400);
   line-height: 1.6;
-  margin-bottom: 32rpx;
   text-align: left;
 }
 
-.modal-video-desc--limit {
-  margin-bottom: 12rpx;
-  color: var(--slate-500);
+.modal-video-desc--below {
+  margin-top: 16rpx;
+  margin-bottom: 40rpx;
 }
 
 .video-note {
   width: 100%;
   min-height: 160rpx;
   padding: 32rpx;
-  margin-bottom: 48rpx;
+  margin-bottom: 0;
   font-size: 28rpx;
   background-color: var(--slate-50);
   border: 1rpx solid var(--slate-100);

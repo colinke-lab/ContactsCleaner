@@ -79,12 +79,49 @@ function writeCaliberLang(lang) {
 
 function getFileSizeBytes(filePath) {
   return new Promise((resolve, reject) => {
-    wx.getFileInfo({
-      filePath,
-      success: (res) => resolve(Number(res.size) || 0),
-      fail: reject,
+    const fs = wx.getFileSystemManager();
+    fs.stat({
+      path: filePath,
+      success: (res) => {
+        const size = Number(res.stats && res.stats.size) || 0;
+        if (size > 0) {
+          resolve(size);
+          return;
+        }
+        wx.getFileInfo({
+          filePath,
+          success: (info) => resolve(Number(info.size) || 0),
+          fail: reject,
+        });
+      },
+      fail: () => {
+        wx.getFileInfo({
+          filePath,
+          success: (info) => resolve(Number(info.size) || 0),
+          fail: reject,
+        });
+      },
     });
   });
+}
+
+/** chooseMedia / chooseVideo 的 size 在部分真机为 0，需 stat 再读；取 reported 与 stat 的较大值 */
+async function resolveVideoSizeBytes(filePath, reportedSize) {
+  let statSize = 0;
+  try {
+    statSize = await getFileSizeBytes(filePath);
+  } catch (_) {}
+  const reported = Number(reportedSize);
+  const size = Math.max(
+    Number.isFinite(reported) && reported > 0 ? reported : 0,
+    statSize,
+  );
+  if (size <= 0) throw new Error('size_unavailable');
+  return size;
+}
+
+function isVideoOverLimit(sizeBytes) {
+  return Number(sizeBytes) > MAX_VIDEO_BYTES;
 }
 
 function showVideoTooLargeModal(lang) {
@@ -95,6 +132,10 @@ function showVideoTooLargeModal(lang) {
     showCancel: false,
     confirmText: lang === 'zh' ? '知道了' : 'OK',
   });
+}
+
+function videoCheckLoadingTitle(lang) {
+  return lang === 'zh' ? '检查视频大小…' : 'Checking video size…';
 }
 
 function readLastDisplayUsername() {
@@ -156,9 +197,27 @@ const USER_BUBBLE_BG = '#2f54eb';
 const COACH_BUBBLE_BG = '#ffffff';
 
 /**
- * 自定义导航栏：整栏高度按胶囊带计算；右侧操作区单独与胶囊顶/同高对齐，不与左侧 Logo 做垂直居中绑定。
+ * 从微信账号信息读取线上版本号（开发/体验版常为空，正式版由管理后台维护）。
+ */
+function readMiniProgramVersionLabel() {
+  try {
+    const info = typeof wx.getAccountInfoSync === 'function' ? wx.getAccountInfoSync() : null;
+    const raw =
+      info && info.miniProgram && typeof info.miniProgram.version === 'string'
+        ? info.miniProgram.version.trim()
+        : '';
+    if (!raw) return '';
+    return raw.startsWith('v') ? raw : `v${raw}`;
+  } catch (_) {
+    return '';
+  }
+}
+
+/**
+ * 自定义导航栏：「对话」上边沿与胶囊上边沿对齐；用户名在其下；右侧按钮在胶囊带内垂直居中。
  */
 function computeHeaderInsets() {
+  const rpx2px = (rpx, windowWidth) => Math.ceil((rpx * windowWidth) / 750);
   try {
     const win = typeof wx.getWindowInfo === 'function' ? wx.getWindowInfo() : wx.getSystemInfoSync();
     const rect = wx.getMenuButtonBoundingClientRect();
@@ -171,26 +230,33 @@ function computeHeaderInsets() {
     navBarHeight = Math.max(navBarHeight, 40);
     const right =
       rect && typeof rect.left === 'number' ? Math.ceil(windowWidth - rect.left + 8) : 120;
-    const actionsMarginTop =
+    const bandTopPx =
       rect && typeof rect.top === 'number' && rect.top >= statusBarHeight
         ? Math.max(0, Math.ceil(rect.top - statusBarHeight))
         : 0;
-    const actionsHeight =
+    const capsuleHeightPx =
       rect && typeof rect.height === 'number' && rect.height > 0 ? Math.ceil(rect.height) : 32;
+    const headerTitleLineHeightPx = rpx2px(34, windowWidth);
     return {
       headerPadTopPx: statusBarHeight,
       headerBarMinHeightPx: statusBarHeight + navBarHeight,
       headerPadRightPx: Math.max(right, 80),
-      headerActionsMarginTopPx: actionsMarginTop,
-      headerActionsHeightPx: actionsHeight,
+      headerTitleMarginTopPx: bandTopPx + 8,
+      headerTitleLineHeightPx,
+      headerActionsPaddingTopPx: bandTopPx,
+      headerActionsHeightPx: capsuleHeightPx,
+      headerCapsuleHeightPx: capsuleHeightPx,
     };
   } catch (_) {
     return {
       headerPadTopPx: 44,
       headerBarMinHeightPx: 88,
       headerPadRightPx: 120,
-      headerActionsMarginTopPx: 0,
+      headerTitleMarginTopPx: 8,
+      headerTitleLineHeightPx: 17,
+      headerActionsPaddingTopPx: 0,
       headerActionsHeightPx: 32,
+      headerCapsuleHeightPx: 32,
     };
   }
 }
@@ -434,6 +500,7 @@ Page({
   data: {
     currentLang: 'zh',
     i18n: I18N,
+    appVersion: '',
     messages: [],
     isLoading: false,
     quoteTarget: null,
@@ -459,8 +526,11 @@ Page({
     headerPadTopPx: 44,
     headerBarMinHeightPx: 88,
     headerPadRightPx: 120,
-    headerActionsMarginTopPx: 0,
+    headerTitleMarginTopPx: 8,
+    headerTitleLineHeightPx: 17,
+    headerActionsPaddingTopPx: 0,
     headerActionsHeightPx: 32,
+    headerCapsuleHeightPx: 32,
   },
 
   _coachRequestTask: null,
@@ -468,7 +538,19 @@ Page({
 
   applyScreenInsets() {
     const ins = computeHeaderInsets();
-    this.setData(ins);
+    this.setData({
+      ...ins,
+      appVersion: readMiniProgramVersionLabel(),
+    });
+  },
+
+  enableShareMenu() {
+    wx.showShareMenu({
+      menus: ['shareAppMessage'],
+      fail(err) {
+        console.warn('[Caliber] showShareMenu(shareAppMessage) failed', err);
+      },
+    });
   },
 
   onLoad() {
@@ -479,29 +561,22 @@ Page({
       i18n: I18N,
       loginUsername: readLastDisplayUsername(),
     });
-    wx.showShareMenu({
-      withShareTicket: true,
-      menus: ['shareAppMessage', 'shareTimeline'],
-    });
+  },
+
+  onReady() {
+    this.enableShareMenu();
   },
 
   onShow() {
     this.applyScreenInsets();
+    this.enableShareMenu();
   },
 
   onShareAppMessage() {
     const L = I18N[this.data.currentLang] || I18N.zh;
     return {
-      title: L.shareTitle,
+      title: L.shareTitle || 'Caliber Coach',
       path: '/pages/index/index',
-    };
-  },
-
-  onShareTimeline() {
-    const L = I18N[this.data.currentLang] || I18N.zh;
-    return {
-      title: L.shareTitle,
-      query: '',
     };
   },
 
@@ -819,8 +894,33 @@ Page({
   },
 
   /**
-   * 对应 reference 的 handleFileSelect：原生选视频 → 校验 50MB → 打开 video-modal。
+   * 选视频 → stat 校验 50MB → 打开备注弹窗。
+   * 使用 chooseVideo(compressed:false) 避免真机上先压缩导致 size 偏小；2.21+ 亦可用 chooseMedia+original。
    */
+  async validatePickedVideo(tempFilePath, reportedSize, lang) {
+    wx.showLoading({ title: videoCheckLoadingTitle(lang), mask: true });
+    try {
+      const size = await resolveVideoSizeBytes(tempFilePath, reportedSize);
+      wx.hideLoading();
+      if (isVideoOverLimit(size)) {
+        showVideoTooLargeModal(lang);
+        return;
+      }
+      this.setData({
+        pendingVideoPath: tempFilePath,
+        videoNote: '',
+        showVideoModal: true,
+      });
+    } catch (err) {
+      wx.hideLoading();
+      console.warn('validatePickedVideo fail', err);
+      this.showError(
+        '',
+        lang === 'zh' ? '无法读取视频大小，请重新选择。' : 'Could not read video size. Please pick again.',
+      );
+    }
+  },
+
   handleFileSelect() {
     if (!this.data.userId) return;
     if (this.data.needsCoachTypeSelection) {
@@ -829,28 +929,36 @@ Page({
       return;
     }
     if (this.data.isLoading) return;
+    const lang = this.data.currentLang;
+    const onPicked = (tempFilePath, size) => {
+      if (!tempFilePath) return;
+      void this.validatePickedVideo(tempFilePath, size, lang);
+    };
+    const onPickFail = (err) => {
+      const msg = err && err.errMsg ? String(err.errMsg) : '';
+      if (/cancel|取消/i.test(msg)) return;
+      console.warn('pick video fail', err);
+    };
+    if (typeof wx.chooseVideo === 'function') {
+      wx.chooseVideo({
+        sourceType: ['album', 'camera'],
+        compressed: false,
+        success: (res) => onPicked(res.tempFilePath, res.size),
+        fail: onPickFail,
+      });
+      return;
+    }
     wx.chooseMedia({
       count: 1,
       mediaType: ['video'],
       sourceType: ['album', 'camera'],
+      sizeType: ['original'],
       success: (res) => {
         const f = (res.tempFiles && res.tempFiles[0]) || null;
         if (!f || !f.tempFilePath) return;
-        if (f.size > MAX_VIDEO_BYTES) {
-          showVideoTooLargeModal(this.data.currentLang);
-          return;
-        }
-        this.setData({
-          pendingVideoPath: f.tempFilePath,
-          videoNote: '',
-          showVideoModal: true,
-        });
+        onPicked(f.tempFilePath, f.size);
       },
-      fail: (err) => {
-        const msg = err && err.errMsg ? String(err.errMsg) : '';
-        if (/cancel|取消/i.test(msg)) return;
-        console.warn('chooseMedia fail', err);
-      },
+      fail: onPickFail,
     });
   },
 
@@ -1043,15 +1151,24 @@ Page({
       return;
     }
 
+    let sizeBytes = 0;
+    wx.showLoading({ title: videoCheckLoadingTitle(this.data.currentLang), mask: true });
     try {
-      const size = await getFileSizeBytes(filePath);
-      if (size > MAX_VIDEO_BYTES) {
-        showVideoTooLargeModal(this.data.currentLang);
-        this.closeVideoModal();
-        return;
-      }
+      sizeBytes = await resolveVideoSizeBytes(filePath, 0);
     } catch (err) {
-      console.warn('getFileInfo fail', err);
+      wx.hideLoading();
+      console.warn('resolveVideoSizeBytes fail', err);
+      this.showError(
+        '',
+        this.data.currentLang === 'zh' ? '无法读取视频大小，请重新选择。' : 'Could not read video size. Please pick again.',
+      );
+      return;
+    }
+    wx.hideLoading();
+    if (isVideoOverLimit(sizeBytes)) {
+      showVideoTooLargeModal(this.data.currentLang);
+      this.closeVideoModal();
+      return;
     }
 
     const lang = this.data.currentLang;
@@ -1110,11 +1227,21 @@ Page({
           name: 'video',
           formData,
           success: (upRes) => {
+            const text = String(upRes.data || '');
             if (upRes.statusCode < 200 || upRes.statusCode >= 300) {
+              if (upRes.statusCode === 400) {
+                try {
+                  const parsed = JSON.parse(text);
+                  const reply = String(parsed.reply || parsed.message || '');
+                  if (/50\s*MB|MB\s*以内|too large|视频请控制|视频过大/i.test(reply)) {
+                    reject(Object.assign(new Error('VIDEO_TOO_LARGE'), { name: 'VideoTooLargeError' }));
+                    return;
+                  }
+                } catch (_) {}
+              }
               reject(new Error(L.uploadFailed));
               return;
             }
-            const text = String(upRes.data || '');
             let parsed = null;
             try {
               parsed = JSON.parse(text);
@@ -1148,7 +1275,12 @@ Page({
           ? lang === 'zh'
             ? '🛑 视频分析已取消。'
             : '🛑 Video analysis cancelled.'
-          : L.uploadFailed;
+          : e && (e.name === 'VideoTooLargeError' || e.message === 'VIDEO_TOO_LARGE')
+            ? (I18N[lang] || I18N.zh).videoTooLargeDetail
+            : L.uploadFailed;
+      if (e && (e.name === 'VideoTooLargeError' || e.message === 'VIDEO_TOO_LARGE')) {
+        showVideoTooLargeModal(lang);
+      }
       const finalRaw = [...base, { role: 'coach', content: errText, _id: Date.now() }];
       this.setData({ messages: enrichMessages(finalRaw, this.data.currentLang), isLoading: false }, () => this.scrollChatToBottom());
     }

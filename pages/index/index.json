@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "Caliber Coach",
   "navigationStyle": "custom",
+  "enableShareAppMessage": true,
   "usingComponents": {
     "mp-html": "mp-html"
   }
