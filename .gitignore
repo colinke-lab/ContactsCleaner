@@ -4,3 +4,8 @@
 **/.DS_Store
 *.log
 default/
+
+# Xcode
+**/xcuserdata/
+**/*.xcuserstate
+**/DerivedData/
